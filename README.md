@@ -12,7 +12,7 @@ Indoor cycling in the browser. Vibe Ride connects to a smart trainer over Blueto
 You need:
 
 - [Node.js](https://nodejs.org) 22.18 or newer
-- Chrome or Edge, since the app uses Web Bluetooth ([Brave](#brave) needs an extra setting)
+- Chrome or Edge on a computer with Bluetooth ([Brave](#brave) needs an extra setting). Firefox and Safari don't support Web Bluetooth, so they can't connect to your devices.
 - a smart trainer, or none at all if you only want to try the app
 
 **1. Start the app**
@@ -27,6 +27,8 @@ Open <http://127.0.0.1:5180>, and always use this address. The browser treats `l
 **2. Connect your devices**
 
 Wake up the trainer and close other apps that may be connected to it. Then click **Connect trainer** and choose it from the list. Do the same for pedals, Zwift Click and heart rate sensor if you have them.
+
+On a Mac, Chrome also needs permission to use Bluetooth. If no devices show up, allow it in **System Settings → Privacy & Security → Bluetooth** and restart Chrome.
 
 Without a trainer, click **Simulate** instead.
 
