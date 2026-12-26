@@ -1,0 +1,91 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f6f6f3, #151719); --panel: light-dark(#fff, #1e2124);
+  --text: light-dark(#1b1d1f, #eceef0); --muted: light-dark(#61666b, #9aa1a8);
+  --line: light-dark(#d9dad5, #33383d); --accent: light-dark(#0b62c4, #3d8ff0);
+  --workout: light-dark(#0b62c4, #7ab4ff); --route: light-dark(#1d7a45, #5fcf8d);
+  --bad: light-dark(#b3261e, #ff8a80);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; height: 100dvh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, sans-serif; }
+header, .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+header { padding: 10px 18px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.spacer { flex: 1; }
+button, input, textarea { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 6px 12px; }
+button { cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.primary { background: light-dark(#0b62c4, #1f6fd0); border-color: transparent; color: #fff; }
+.device::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; background: var(--muted); }
+.device[data-status=on]::before { background: #2fa35b; }
+.device[data-status=waiting]::before, .device[data-status=connecting]::before, .device[data-status=lost]::before { background: #e09a1a; }
+#ftp { width: 72px; }
+#notice { margin: 0; padding: 9px 18px; background: light-dark(#fdeceb, #3a1f1d); color: var(--bad); }
+main { flex: 1; min-height: 0; }
+#library { display: grid; grid-template-columns: 250px 1fr; }
+nav { border-right: 1px solid var(--line); padding: 14px; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+#list { list-style: none; margin: 0; padding: 0; flex: 1; overflow: auto; }
+#list button { width: 100%; text-align: left; border-color: transparent; background: none; }
+#list button[aria-current=true] { background: var(--panel); border-color: var(--line); }
+#list small { display: block; white-space: pre-line; color: var(--muted); }
+#tabs { display: flex; } #tabs button { flex: 1; padding: 6px 4px; border-radius: 0; margin-left: -1px; }
+#tabs button:first-child { border-radius: 7px 0 0 7px; margin: 0; } #tabs button:last-child { border-radius: 0 7px 7px 0; }
+#tabs button[aria-pressed=true] { background: var(--text); color: var(--bg); border-color: var(--text); }
+#empty { margin: 0; }
+.kind b { border: 1px solid; border-radius: 5px; padding: 1px 8px; margin-right: 6px; font-size: 13px; }
+.kind b[data-kind=workout] { color: var(--workout); } .kind b[data-kind=route] { color: var(--route); }
+.kind span { color: var(--muted); }
+#detail { padding: 18px 24px; display: flex; flex-direction: column; gap: 14px; overflow: auto; }
+#detail h1 { font-size: 20px; } #detail h1, #detail p, #stats, #stats dd, figure { margin: 0; }
+#stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px; }
+#stats dt { color: var(--muted); font-size: 13px; } #stats dd { font-size: 22px; font-weight: 600; }
+.info button { anchor-name: --info; width: 17px; height: 17px; padding: 0; border-radius: 50%; border-color: currentColor; background: none; font: italic 600 11px/1 Georgia, serif; vertical-align: 1px; cursor: help; }
+.info [role=tooltip] { position: fixed; position-anchor: --info; top: anchor(bottom); justify-self: anchor-center; position-try-fallbacks: flip-block; z-index: 1; width: max-content; max-width: min(320px, 92vw); margin: 6px 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); box-shadow: 0 4px 16px #0003; visibility: hidden; }
+.info:hover [role=tooltip], .info button:focus + [role=tooltip] { visibility: visible; }
+#charts { display: flex; flex-direction: column; gap: 14px; }
+figcaption { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; margin-bottom: 4px; } .title { color: var(--muted); }
+.legend { margin-left: 10px; } .legend b { display: inline-block; width: 14px; border-top: 2px solid var(--series); vertical-align: middle; margin-left: 6px; } .legend b.goal { border-top: 2px dashed var(--muted); }
+.plot { position: relative; height: 110px; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.plot svg { width: 100%; height: 100%; display: block; } .plot path { fill: none; vector-effect: non-scaling-stroke; stroke-width: 2; stroke-linejoin: round; }
+.plot path.value { stroke: var(--series); } .plot path.goal { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.plot span { position: absolute; left: 6px; font-size: 11px; color: var(--muted); background: var(--panel); padding: 0 3px; border-radius: 3px; opacity: .85; pointer-events: none; } .plot .high { top: 3px; } .plot .low { bottom: 3px; }
+.plot i { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--text); pointer-events: none; }
+#editor { padding: 18px 24px; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
+#name { flex: 1; min-width: 160px; font-size: 20px; font-weight: 600; }
+#editor p { margin: 0; } .muted, #via, #summary, .help, #next, #clock { color: var(--muted); }
+#planError { color: var(--bad); margin: 0; }
+#routeOptions { display: flex; flex-direction: column; gap: 14px; } #routeOptions input { width: 80px; }
+dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); width: min(480px, 92vw); padding: 22px; }
+dialog::backdrop { background: #0007; }
+#accountForm, #accountNew { display: flex; flex-direction: column; gap: 12px; } #accountForm h2, #accountForm p { margin: 0; } #accountForm h2 { font-size: 19px; }
+.bad { color: var(--bad); } a { color: var(--workout); }
+#strava h2 { margin: 0 0 12px; font-size: 19px; } #strava p { margin: 12px 0; } #strava p:last-child { margin-bottom: 0; } #strava p:empty { display: none; }
+#picture { display: block; width: 100%; max-width: min(100%, 52vh); margin: auto; border-radius: 8px; }
+#planForm { display: flex; flex-direction: column; gap: 12px; } #planForm h2, #planForm p { margin: 0; } #planForm h2 { font-size: 19px; }
+#error { color: var(--bad); min-height: 1.45em; }
+#text { flex: 1; min-height: 160px; resize: none; font: 15px/1.6 ui-monospace, monospace; padding: 12px; }
+.help { margin: 0; font: 13px/1.5 ui-monospace, monospace; white-space: pre-wrap; }
+.graph { width: 100%; height: 150px; flex: none; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; }
+.graph .actual { fill: none; stroke: var(--text); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.graph .now, .graph .ftp { stroke: var(--text); vector-effect: non-scaling-stroke; }
+.graph .now { stroke-width: 2; } .graph .ftp { opacity: .35; stroke-dasharray: 4 4; }
+#ride { padding: 18px 28px; display: flex; flex-direction: column; gap: 14px; overflow: auto; }
+#ride p { margin: 0; font-size: 18px; }
+.numbers { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); align-items: center; gap: 12px; }
+.numbers div { display: flex; flex-direction: column; }
+.numbers b { font-size: clamp(48px, 10vw, 150px); line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
+.numbers span { color: var(--muted); font-size: 17px; }
+.numbers:has(#heartBox:not([hidden])) { grid-template-columns: repeat(5, 1fr); }
+.numbers:has(#heartBox:not([hidden])) b { font-size: clamp(44px, 7.5vw, 130px); }
+.target b { color: var(--accent); }
+#ride .graph { height: 24vh; min-height: 120px; }
+.controls button { padding: 11px 20px; font-size: 17px; }
+@media (max-width: 760px) {
+  #library { display: flex; flex-direction: column; overflow: auto; }
+  nav { border-right: 0; border-bottom: 1px solid var(--line); } #list { max-height: 170px; flex: none; }
+  nav, #editor, #detail { flex: none; } #editor, #detail { overflow: visible; }
+  .numbers, .numbers:has(#heartBox:not([hidden])) { grid-template-columns: 1fr 1fr; }
+  .numbers b, .numbers:has(#heartBox:not([hidden])) b { font-size: 19vw; }
+}

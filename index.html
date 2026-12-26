@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vibe Ride</title>
+<link rel="icon" href="data:,">
+</head>
+<body>
+<header>
+  <strong>Vibe Ride</strong>
+  <button id="trainer" class="device"></button>
+  <button id="pedals" class="device"></button>
+  <button id="shifter" class="device"></button>
+  <button id="heart" class="device"></button>
+  <button id="autoHelp" hidden>Set up auto-connect</button>
+  <button id="simulate" title="Try the app without a trainer"></button>
+  <span class="spacer"></span>
+  <label title="Correct the trainer so that the pedals read the target"><input type="checkbox" id="match"> Match pedals</label>
+  <label>FTP <input type="number" id="ftp" min="50" max="600" step="1"> W</label>
+</header>
+<p id="notice" role="alert" hidden></p>
+
+<main id="library">
+  <nav>
+    <div id="tabs" role="group" aria-label="Show">
+      <button data-view="workout">Workouts</button>
+      <button data-view="route">Routes</button>
+      <button data-view="history">History</button>
+    </div>
+    <ul id="list"></ul>
+    <p id="empty" class="muted"></p>
+    <div class="row" id="create">
+      <button id="new">New workout</button>
+      <button id="plan">New route</button>
+      <button id="import">Import</button>
+      <input type="file" id="file" multiple hidden>
+    </div>
+    <button id="intervals" hidden></button>
+  </nav>
+  <section id="editor">
+    <div class="row">
+      <input id="name" aria-label="Workout name" maxlength="80">
+      <button id="delete">Delete</button>
+      <button id="start" class="primary">Start ride</button>
+    </div>
+    <p class="kind"><b id="kind"></b> <span id="kindHelp"></span></p>
+    <p id="summary"></p>
+    <svg id="preview" class="graph" preserveAspectRatio="none" aria-hidden="true"></svg>
+    <div id="routeOptions">
+      <p id="via"></p>
+      <div class="row">
+        <label>Start at <input type="number" id="startAt" min="0" step="0.5" value="0"> km</label>
+        <label>You and bike <input type="number" id="mass" min="40" max="200"> kg</label>
+        <label>Chainring <input type="number" id="ring" min="20" max="60"> teeth</label>
+      </div>
+    </div>
+    <textarea id="text" aria-label="Workout" spellcheck="false"></textarea>
+    <p id="error" role="status"></p>
+    <pre class="help">10m 50-75%              ramp, % of FTP
+5x (3m 110%, 2m 55%)    repeats
+1m30s 220w              fixed watts
+# anything              comment</pre>
+  </section>
+  <section id="detail" hidden>
+    <h1 id="rideTitle"></h1>
+    <p class="kind"><b id="rideKind"></b> <span id="rideDate"></span></p>
+    <dl id="stats"></dl>
+    <div id="charts"></div>
+    <div class="row">
+      <button id="upload">Upload to Intervals.icu</button>
+      <a id="uploaded" target="_blank" rel="noopener"></a>
+      <button id="toStrava" >Export to Strava…</button>
+      <button id="toGarmin" title="Saves the ride and opens Garmin Connect's import page">Export to Garmin</button>
+      <button id="saveTCX">Save .tcx</button>
+      <span class="spacer"></span>
+      <button id="deleteRide">Delete ride</button>
+    </div>
+    <p id="exportHelp" class="muted" role="status"></p>
+  </section>
+</main>
+
+<main id="ride" hidden>
+  <p class="kind"><b id="nowKind"></b> <strong id="rideName"></strong></p>
+  <div class="numbers">
+    <div><b id="power">–</b><span>Power, W</span></div>
+    <div class="target"><b id="target">–</b><span id="bias">Target, W</span></div>
+    <div><b id="cadence">–</b><span>Cadence, rpm</span></div>
+    <div id="heartBox" hidden><b id="bpm">–</b><span>Heart rate, bpm</span></div>
+    <div><b id="remaining">–</b><span id="remainingLabel">Left in block</span></div>
+  </div>
+  <p id="next"></p>
+  <svg id="graph" class="graph" preserveAspectRatio="none" aria-hidden="true"></svg>
+  <p id="clock"></p>
+  <div class="row controls">
+    <button id="back" title="Left arrow">Back</button>
+    <button id="pause" class="primary" title="Space">Pause</button>
+    <button id="skip" title="Right arrow">Skip block</button>
+    <span class="spacer"></span>
+    <button id="easier" title="Down arrow">−5%</button>
+    <button id="harder" title="Up arrow">+5%</button>
+    <span class="spacer"></span>
+    <button id="end">End ride</button>
+  </div>
+</main>
+<dialog id="planner">
+  <form id="planForm">
+    <h2>New route</h2>
+    <label for="places">Places to ride through, one per line</label>
+    <textarea id="places" rows="4" placeholder="Le Bourg-d'Oisans&#10;Alpe d'Huez" required></textarea>
+    <p class="muted">Places or coordinates (45.05, 6.03). They are sent to Photon and BRouter or Valhalla to find a cycling route. Map data © OpenStreetMap contributors.</p>
+    <p id="planError" role="alert"></p>
+    <div class="row"><span class="spacer"></span><button type="button" id="planCancel">Cancel</button><button id="planGo" class="primary">Find route</button></div>
+  </form>
+</dialog>
+<dialog id="strava" aria-labelledby="stravaTitle">
+  <h2 id="stravaTitle">Export to Strava</h2>
+  <canvas id="picture" role="img" aria-label="Picture of this ride with its graph and main numbers"></canvas>
+  <p class="muted">Upload the ride first, then add the picture to the activity as a photo.</p>
+  <div class="row"><button id="saveRide" class="primary" title="Saves the ride and opens Strava's upload page">Save ride and open Strava</button><button id="savePicture">Save picture</button><span class="spacer"></span><button id="stravaClose">Close</button></div>
+  <p id="stravaHelp" role="status"></p>
+</dialog>
+<dialog id="account">
+  <form id="accountForm">
+    <h2>Intervals.icu</h2>
+    <div id="accountNew">
+      <p>Open <a href="https://intervals.icu/settings" target="_blank" rel="noopener">your Intervals.icu settings</a>, find <b>Developer Settings</b> near the bottom and copy the API key.</p>
+      <label for="key">API key</label>
+      <input type="password" id="key" autocomplete="off" spellcheck="false">
+      <p class="muted">New rides of 2 minutes or more then upload by themselves. Older ones have an upload button in the history. The key is stored on this computer only.</p>
+    </div>
+    <p id="accountInfo"></p>
+    <p id="accountError" class="bad" role="alert"></p>
+    <div class="row"><button type="button" id="disconnect">Disconnect</button><span class="spacer"></span><button type="button" id="accountClose">Close</button><button id="accountGo" class="primary">Connect</button></div>
+  </form>
+</dialog>
+<script type="module" src="/src/app.ts"></script>
+</body>
+</html>

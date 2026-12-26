@@ -1,0 +1,17 @@
+{
+  "name": "vibe-ride",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "check": "tsc",
+    "test": "node --test test/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/web-bluetooth": "^0.0.22",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}
