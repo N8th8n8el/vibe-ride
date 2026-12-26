@@ -31,17 +31,19 @@ export class Sensor extends EventTarget {
 }
 
 abstract class BluetoothSensor extends Sensor {
+  static #all = new Set<BluetoothSensor>();
   #device: BluetoothDevice | null = null;
   #attempt = 0; // a newer attempt to connect ends the older ones
   #connectedAt = 0; #failures = 0; // connections in a row that did not last
   abstract setup(server: BluetoothRemoteGATTServer): Promise<void>;
+  constructor() { super(); BluetoothSensor.#all.add(this); }
   get deviceId() { return this.#device?.id ?? null; }
 
   async pair(options: RequestDeviceOptions) {
     const device = await navigator.bluetooth.requestDevice(options); // must run from a click
     const old = this.#device, attempt = this.#adopt(device);
     this.setStatus('connecting');
-    old?.gatt!.disconnect(); // even the same one, so that it is never set up twice
+    if (old) this.#hangUp(old); // even the same one, so that it is not set up twice
     try {
       await this.setup(await device.gatt!.connect());
       if (attempt !== this.#attempt) return;
@@ -49,7 +51,7 @@ abstract class BluetoothSensor extends Sensor {
       this.setStatus('on');
     } catch (e) {
       if (attempt !== this.#attempt) return;
-      device.gatt!.disconnect();
+      this.#hangUp(device);
       this.setStatus('off', (e as Error).message);
     }
   }
@@ -66,12 +68,18 @@ abstract class BluetoothSensor extends Sensor {
     if (!this.#device || this.status === 'off' || this.status === 'asleep') return;
     this.#attempt++;
     this.setStatus('asleep'); // first, so that the disconnection is not taken for a loss
-    this.#device.gatt!.disconnect();
+    this.#hangUp(this.#device);
   }
   wake() {
     if (this.status !== 'asleep') return;
     this.#failures = 0;
     this.#reconnect(this.#device!, 'waiting');
+  }
+
+  /** One device can serve several sensors, such as a trainer that is also the power sensor. They share its connection. */
+  #hangUp(device: BluetoothDevice) {
+    const shared = [...BluetoothSensor.#all].some(s => s !== this && s.#device === device && (s.status === 'on' || s.status === 'connecting'));
+    if (!shared) device.gatt!.disconnect();
   }
 
   #adopt(device: BluetoothDevice) {
@@ -106,7 +114,7 @@ abstract class BluetoothSensor extends Sensor {
         return;
       } catch {
         if (attempt !== this.#attempt) return;
-        device.gatt!.disconnect();
+        this.#hangUp(device);
         await Promise.all([wait(1000), this.#seen(device)]);
       }
     }
@@ -213,7 +221,8 @@ export class Trainer extends BluetoothSensor {
   }
 }
 
-export class Pedals extends BluetoothSensor {
+/** Power pedals, a crank or hub meter, or the trainer's own meter, which most trainers also offer this way. */
+export class PowerSensor extends BluetoothSensor {
   connect() { return this.pair({ filters: [{ services: [POWER] }] }); }
   async setup(server: BluetoothRemoteGATTServer) {
     const counter = new CadenceCounter();
@@ -280,17 +289,17 @@ class SimulatedTrainer extends Sensor {
   async setTarget(watts: number) { this.target = watts; this.slope = null; }
   async setSlope(slope: number) { this.slope = slope; }
 }
-class SimulatedPedals extends Sensor { async connect() {} }
+class SimulatedSensor extends Sensor { async connect() {} }
 
-/** Stand-ins for trying the app without hardware. The pedals read 4% above the trainer. */
+/** Stand-ins for trying the app without hardware. The power sensor reads 4% above the trainer. */
 export function simulated() {
-  const trainer = new SimulatedTrainer(), pedals = new SimulatedPedals();
-  const shifter = new SimulatedPedals();
+  const trainer = new SimulatedTrainer(), powerSensor = new SimulatedSensor();
+  const shifter = new SimulatedSensor();
   shifter.name = 'Simulated Click'; shifter.status = 'on';
-  const heart = new SimulatedPedals();
+  const heart = new SimulatedSensor();
   heart.name = 'Simulated heart rate'; heart.status = 'on';
   let power = 0, speed = 5, bpm = 80;
-  trainer.name = 'Simulated trainer'; pedals.name = 'Simulated pedals';
+  trainer.name = 'Simulated trainer'; powerSensor.name = 'Simulated power sensor';
   setInterval(() => {
     const noise = (Math.random() - 0.5) * 8;
     let cadence = 88 + (Math.random() - 0.5) * 4;
@@ -306,8 +315,8 @@ export function simulated() {
     trainer.report({ power: Math.max(0, power + noise / 2), cadence, speed });
     bpm += (80 + power * 0.35 - bpm) * 0.02; // follows the effort slowly, as a heart does
     heart.report({ heart: Math.round(bpm) });
-    pedals.report({ power: Math.max(0, power * 1.04 + noise), cadence });
+    powerSensor.report({ power: Math.max(0, power * 1.04 + noise), cadence });
   }, 500);
-  trainer.status = pedals.status = 'on';
-  return { trainer, pedals, shifter, heart };
+  trainer.status = powerSensor.status = 'on';
+  return { trainer, powerSensor, shifter, heart };
 }

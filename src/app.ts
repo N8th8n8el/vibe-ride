@@ -3,7 +3,7 @@ import { exportFIT } from './fit.ts';
 import { drawCharts, powerWindow, slopeColor, smooth, zoneColor } from './chart.ts';
 import { drawPicture } from './picture.ts';
 import { burned, History, intervals, isDue, rideFile, type Account, type Kind, type RideFile, type Summary } from './history.ts';
-import { Trainer, Pedals, Shifter, HeartSensor, simulated } from './devices.ts';
+import { Trainer, PowerSensor, Shifter, HeartSensor, simulated } from './devices.ts';
 import { altitudeAt, ascent, buildRoute, COG, GEARS, parseGPX, routeLength, RouteRide, slopeAt, trainerSlope, WHEEL, type Point, type Route } from './route.ts';
 import { addElevation, planRoute } from './routing.ts';
 import './style.css';
@@ -103,27 +103,29 @@ const simulate = new URLSearchParams(location.search).has('simulate');
 const past = new History(simulate); // simulated rides are kept apart from real ones
 $('simulate').textContent = simulate ? 'Exit simulation' : 'Simulate';
 $('simulate').onclick = () => { location.search = simulate ? '' : 'simulate'; };
-const { trainer, pedals, shifter, heart } = simulate ? simulated() : { trainer: new Trainer(), pedals: new Pedals(), shifter: new Shifter(), heart: new HeartSensor() };
+const { trainer, powerSensor, shifter, heart } = simulate ? simulated() : { trainer: new Trainer(), powerSensor: new PowerSensor(), shifter: new Shifter(), heart: new HeartSensor() };
 
-const sensors = [trainer, pedals, shifter, heart];
+const sensors = [trainer, powerSensor, shifter, heart];
 const wakeAll = () => { lastActive = performance.now(); for (const s of sensors) s.wake(); };
 /** Sensors stay awake while something is connected to them, so let go of them when nobody rides. */
 const IDLE = 5 * 60_000;
 let lastActive = performance.now();
 function rest() {
-  const now = performance.now(), pedalling = [trainer, pedals].some(s => (s.power ?? 0) > 0 || (s.cadence ?? 0) > 0);
+  const now = performance.now(), pedalling = [trainer, powerSensor].some(s => (s.power ?? 0) > 0 || (s.cadence ?? 0) > 0);
   if (pedalling || (ride && !ride.paused)) lastActive = now;
   else if (now - lastActive > IDLE) for (const s of sensors) s.release();
 }
 for (const s of sensors) s.needed = () => !!ride;
 
 const known: Record<string, string> = load('devices', {}); // which device was last used for what
-for (const [id, label, sensor] of [['trainer', 'trainer', trainer], ['pedals', 'pedals', pedals], ['shifter', 'Zwift Click', shifter], ['heart', 'heart rate sensor', heart]] as const) {
+if (known.pedals) { known.powerSensor ??= known.pedals; delete known.pedals; } // its earlier name
+for (const [id, label, sensor] of [['trainer', 'trainer', trainer], ['powerSensor', 'power sensor', powerSensor], ['shifter', 'Zwift Click', shifter], ['heart', 'heart rate sensor', heart]] as const) {
   const b = button(id);
   const render = () => {
     b.dataset.status = sensor.status;
     b.textContent = { off: `Connect ${label}`, waiting: `Waiting for ${sensor.name}…`, connecting: `Connecting ${sensor.name}…`, on: sensor.name, lost: `Reconnecting ${sensor.name}…`, asleep: `Reconnect ${sensor.name}` }[sensor.status];
-    b.title = sensor.status === 'asleep' ? 'Disconnected to save its battery. Click to reconnect all sensors.' : '';
+    b.title = sensor.status === 'asleep' ? 'Disconnected to save its battery. Click to reconnect all sensors.'
+      : id === 'powerSensor' && sensor.status === 'off' ? 'Optional, such as power pedals. Without one, the trainer\'s own power meter is used.' : '';
     b.disabled = simulate || sensor.status === 'connecting';
     if (sensor.error) notice(`Could not connect the ${label}: ${sensor.error}`);
     if (sensor.status === 'on' && !simulate) {
@@ -161,7 +163,7 @@ const canResume = !!navigator.bluetooth?.getDevices;
 $('autoHelp').hidden = simulate || !navigator.bluetooth || canResume;
 $('autoHelp').onclick = () => notice(`To connect automatically, open ${'brave' in navigator ? 'brave' : 'chrome'}://flags/#enable-web-bluetooth-new-permissions-backend, choose Enabled and restart the browser. Then connect each device here once more.`);
 if (!simulate && canResume) navigator.bluetooth.getDevices().then(devices => {
-  for (const [id, sensor] of Object.entries({ trainer, pedals, shifter, heart })) {
+  for (const [id, sensor] of Object.entries({ trainer, powerSensor, shifter, heart })) {
     const device = devices.find(d => d.id === known[id]);
     if (device) (sensor as Trainer).resume(device);
   }
@@ -369,11 +371,11 @@ function tick() {
   ride.last = now;
   if (dt > 5 && !ride.paused) { setPaused(true); notice('The computer was asleep, so the ride is paused.'); }
 
-  const power = pedals.power ?? trainer.power, cadence = pedals.cadence ?? trainer.cadence;
+  const power = powerSensor.power ?? trainer.power, cadence = powerSensor.cadence ?? trainer.cadence;
   if (!ride.paused) {
     if (engine instanceof RouteRide) engine.advance(dt, Math.max(0, power ?? 0));
     else engine.advance(dt);
-    if (pedals.power !== null && trainer.power !== null) ride.match.update(pedals.power, trainer.power, dt);
+    if (powerSensor.power !== null && trainer.power !== null) ride.match.update(powerSensor.power, trainer.power, dt);
     if (now - ride.recordedAt >= 990) {
       ride.recordedAt = now;
       ride.samples.push({ t: Date.now(), power: Math.max(0, Math.round(power ?? 0)), cadence: cadence === null ? null : Math.round(cadence), heart: heart.heart,
@@ -397,7 +399,7 @@ function tick() {
     return;
   }
   const target = ride.paused ? EASY_WATTS : engine.target ?? EASY_WATTS;
-  const command = Math.round(!ride.paused && settings.match && pedals.power !== null ? ride.match.command(target) : target);
+  const command = Math.round(!ride.paused && settings.match && powerSensor.power !== null ? ride.match.command(target) : target);
   if (command !== ride.sent && now - ride.sentAt >= 1000) send(ride, command, now, () => trainer.setTarget(command));
   renderRide(ride, power, cadence);
 }

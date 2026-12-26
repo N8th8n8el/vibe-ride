@@ -141,15 +141,15 @@ export class Engine {
 }
 
 /**
- * Learns how far the trainer's meter reads from the pedals and corrects the command.
- * Comparing the two meters, rather than pedals with target, keeps the rider's own
+ * Learns how far the trainer's meter reads from the power sensor and corrects the command.
+ * Comparing the two meters, rather than sensor with target, keeps the rider's own
  * lag and surges out of the correction, so it cannot chase them.
  */
 export class PowerMatch {
-  offset = 0; // pedals - trainer, smoothed over ~20 s
-  update(pedals: number, trainer: number, dt: number) {
-    if (!(pedals > 40 && trainer > 40)) return;
-    this.offset += (clamp(pedals - trainer, -60, 60) - this.offset) * Math.min(dt / 20, 1);
+  offset = 0; // sensor - trainer, smoothed over ~20 s
+  update(sensor: number, trainer: number, dt: number) {
+    if (!(sensor > 40 && trainer > 40)) return;
+    this.offset += (clamp(sensor - trainer, -60, 60) - this.offset) * Math.min(dt / 20, 1);
   }
   command(target: number): number {
     const limit = target * 0.12;

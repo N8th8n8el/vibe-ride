@@ -4,7 +4,7 @@ Indoor cycling in the browser. Vibe Ride connects to a smart trainer over Blueto
 
 - **Workouts** are plain text, such as `5x (3m 110%, 2m 55%)`. You can also import `.zwo` files.
 - **Routes** come from `.gpx` files or a list of places. The trainer follows the slope, with virtual gears. The Sella Ronda in the Dolomites is included.
-- **Devices:** a smart trainer, power pedals, a heart rate sensor, and a Zwift Click for shifting.
+- **Devices:** a smart trainer, a power sensor such as power pedals, a heart rate sensor, and a Zwift Click for shifting.
 - **History** is saved on your computer. Export rides as `.fit` or `.tcx`, or upload them to [Intervals.icu](https://intervals.icu).
 
 ## Getting started
@@ -26,7 +26,9 @@ Open <http://127.0.0.1:5180>, and always use this address. The browser treats `l
 
 **2. Connect your devices**
 
-Wake up the trainer and close other apps that may be connected to it. Then click **Connect trainer** and choose it from the list. Do the same for pedals, Zwift Click and heart rate sensor if you have them.
+Wake up the trainer and close other apps that may be connected to it. Then click **Connect trainer** and choose it from the list. Do the same for a power sensor, Zwift Click and heart rate sensor if you have them.
+
+A separate power sensor is optional. Without one, the app uses the trainer's built-in power meter.
 
 On a Mac, Chrome also needs permission to use Bluetooth. If no devices show up, allow it in **System Settings → Privacy & Security → Bluetooth** and restart Chrome.
 
