@@ -1,0 +1,69 @@
+# Vibe Ride
+
+Indoor cycling in the browser. Vibe Ride connects to a smart trainer over Bluetooth and runs structured workouts or real climbs on it.
+
+- **Workouts** are plain text, such as `5x (3m 110%, 2m 55%)`. You can also import `.zwo` files.
+- **Routes** come from `.gpx` files or a list of places. The trainer follows the slope, with virtual gears. The Sella Ronda in the Dolomites is included.
+- **Devices:** a smart trainer, power pedals, a heart rate sensor, and a Zwift Click for shifting.
+- **History** is saved on your computer. Export rides as `.fit` or `.tcx`, or upload them to [Intervals.icu](https://intervals.icu).
+
+## Getting started
+
+You need:
+
+- [Node.js](https://nodejs.org) 22.18 or newer
+- Chrome or Edge, since the app uses Web Bluetooth ([Brave](#brave) needs an extra setting)
+- a smart trainer, or none at all if you only want to try the app
+
+**1. Start the app**
+
+```bash
+npm install
+npm run dev
+```
+
+Open <http://127.0.0.1:5180>, and always use this address. The browser treats `localhost` as a different site, with its own workouts and devices.
+
+**2. Connect your devices**
+
+Wake up the trainer and close other apps that may be connected to it. Then click **Connect trainer** and choose it from the list. Do the same for pedals, Zwift Click and heart rate sensor if you have them.
+
+Without a trainer, click **Simulate** instead.
+
+**3. Ride**
+
+Set your FTP at the top right, choose a workout or a route, and click **Start ride**.
+
+### Connect automatically
+
+The app can reconnect your devices each time you open it. Chrome needs a flag for this:
+
+1. Open `chrome://flags/#enable-web-bluetooth-new-permissions-backend`. Chrome doesn't open such links with a click, so paste it into the address bar.
+2. Choose **Enabled** and restart Chrome.
+3. Open Vibe Ride and connect each device once more by hand.
+
+From then on, they connect by themselves whenever they are awake. After 5 minutes without riding, the app lets go of them to save their batteries. Click one of them to reconnect them all.
+
+This is an experimental setting, so its name may change. Everything else works without it.
+
+### Brave
+
+Brave turns Web Bluetooth off by default. Enable `brave://flags/#brave-web-bluetooth-api` and restart Brave. To connect automatically, also enable `brave://flags/#enable-web-bluetooth-new-permissions-backend`.
+
+### Development
+
+`npm run check` checks the types and `npm test` runs the tests.
+
+## Your data
+
+Rides are saved in the `rides` folder and your Intervals.icu key in `~/.config/vibe-ride`. Git ignores the first, and the second is outside the project.
+
+When you plan a route, the places you enter are sent to [Photon](https://photon.komoot.io) and to [BRouter](https://brouter.de) or [Valhalla](https://valhalla.github.io/valhalla/). If you import a track without elevation, its coordinates are sent to [Open-Meteo](https://open-meteo.com).
+
+## Licence
+
+The code is available under the [MIT licence](LICENSE).
+
+The exception is [`public/sella-ronda.gpx`](public/sella-ronda.gpx), which is available under the [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/). It was made with [BRouter](https://brouter.de) from map data [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+
+Vibe Ride is an independent project, not affiliated with Zwift, Intervals.icu or any other company named here.

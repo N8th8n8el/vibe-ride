@@ -12,7 +12,7 @@ export class IntervalsError extends Error {}
 /** Uploads rides to Intervals.icu. The key stays outside the project, so it is neither served nor committed. */
 export class Intervals {
   #file: string; #url: string;
-  constructor(file = join(homedir(), '.config/erg-trainer/intervals.json'), url = 'https://intervals.icu') {
+  constructor(file = join(homedir(), '.config/vibe-ride/intervals.json'), url = 'https://intervals.icu') {
     this.#file = file; this.#url = url;
   }
   async #account(): Promise<Account | null> { try { return JSON.parse(await readFile(this.#file, 'utf8')); } catch { return null; } }
@@ -51,7 +51,7 @@ export class Intervals {
     if (!account) throw new IntervalsError('Connect Intervals.icu first.');
     const body = new FormData();
     body.append('file', new Blob([exportFIT(ride.samples)]), `ride-${ride.id}.fit`);
-    const query = new URLSearchParams({ name: ride.name, device_name: 'Vibe Ride', external_id: `erg-trainer-${ride.id}` });
+    const query = new URLSearchParams({ name: ride.name, device_name: 'Vibe Ride', external_id: `vibe-ride-${ride.id}` });
     const answer = await this.#request(account.key, `/activities?${query}`, { method: 'POST', body });
     return answer.activities?.[0]?.id ?? answer.id ?? true;
   }
