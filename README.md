@@ -4,6 +4,7 @@ Indoor cycling in the browser. Vibe Ride connects to a smart trainer over Blueto
 
 - **Workouts** are plain text, such as `5x (3m 110%, 2m 55%)`. You can also import `.zwo` files.
 - **Routes** come from `.gpx` files or a list of places. The trainer follows the slope, with virtual gears, and a zoomable OpenStreetMap shows where you are. Eleven famous ones are included, such as Alpe d'Huez, Mont Ventoux, the Stelvio and the Sella Ronda.
+- **The coach** rides ahead of you in 3D, sets the pace, points at you and shouts. He insults you when you are slow. Turn him off with **Coach** at the top.
 - **Devices:** a smart trainer, a power sensor such as power pedals, a heart rate sensor, and a Zwift Click for shifting.
 - **History** is saved on your computer. Export rides as `.fit` or `.tcx`, or upload them to [Intervals.icu](https://intervals.icu). If they also get there through Garmin Connect, turn off automatic uploads in the Intervals.icu dialog to avoid duplicates.
 
@@ -37,6 +38,12 @@ Without a trainer, click **Simulate** instead.
 **3. Ride**
 
 Set your FTP at the top right, choose a workout or a route, and click **Start ride**.
+
+### The coach
+
+In a workout, he announces each block, and the road climbs when the pace goes up. **Let the coach decide** makes up a workout for the minutes you choose. On a route, he asks for a power that suits the slope, but the trainer still follows the road only.
+
+He speaks with a voice installed on your computer, so nothing is sent anywhere. Without a local English voice, you only see what he says. To hear the insults without a trainer, click **Simulate**, start a ride and click **Slack off**.
 
 ### Connect automatically
 

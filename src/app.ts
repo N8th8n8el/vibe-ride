@@ -8,6 +8,8 @@ import { Trainer, PowerSensor, Shifter, HeartSensor, simulated } from './devices
 import { altitudeAt, ascent, buildRoute, COG, GEARS, parseGPX, routeLength, RouteRide, powerBySlope, slopeAt, timeLeft, trainerSlope, WHEEL, type Point, type Route } from './route.ts';
 import { LIBRARY } from './library.ts';
 import { addElevation, planRoute } from './routing.ts';
+import { createCoach } from './coach/coach.ts';
+import { coachWorkout, paceFor, routeCourse, workoutCourse } from './coach/course.ts';
 import './style.css';
 
 /** A workout, or a route when `route` is set. */
@@ -17,6 +19,8 @@ interface Ride {
   engine: Engine | RouteRide; match: PowerMatch; paused: boolean;
   last: number; sent: number | null; sentAt: number; recordedAt: number;
   samples: Sample[]; trace: [number, number][]; heartTrace: [number, number | null][]; recent: number[];
+  /** Where the coach's road is and how fast it goes by. Missing without a coach. */
+  road?: () => { distance: number; speed: number };
   startAt: number; left: number | null; // s to the finish of a route, estimated
   y: (watts: number) => number; line: SVGElement; now: SVGElement;
 }
@@ -34,7 +38,7 @@ const save = (key: string, value: unknown) => {
   catch { notice('This browser could not save your changes.'); return false; }
 };
 const newId = () => crypto.randomUUID();
-const settings = { ftp: 215, match: true, mass: 87, ring: 32, ...load('settings', {}) };
+const settings = { ftp: 215, match: true, mass: 87, ring: 32, coach: true, ...load('settings', {}) };
 if (!load('ftp215', false)) { // moves browsers off the old default of 200 once, so a later choice of 200 sticks
   if (settings.ftp === 200) settings.ftp = 215;
   if (save('settings', settings)) save('ftp215', true);
@@ -199,7 +203,7 @@ let rides: Summary[] = [], opened: RideFile | undefined;
 
 function renderList() {
   for (const b of document.querySelectorAll<HTMLElement>('#tabs button')) b.setAttribute('aria-pressed', String(b.dataset.view === view));
-  $('new').hidden = view !== 'workout'; $('plan').hidden = view !== 'route'; $('create').hidden = view === 'history'; $('intervals').hidden = simulate || view !== 'history';
+  $('new').hidden = view !== 'workout'; $('plan').hidden = view !== 'route'; $('create').hidden = view === 'history'; $('intervals').hidden = simulate || view !== 'history'; $('decide').hidden = view !== 'workout';
   $('import').textContent = view === 'route' ? 'Import .gpx' : 'Import .zwo';
   input('file').accept = view === 'route' ? '.gpx' : '.zwo';
   const item = (name: string, details: string, isCurrent: boolean, open: () => void) => {
@@ -280,6 +284,12 @@ function add(name: string, text: string, extra: Partial<Workout> = {}) {
 $('name').oninput = () => { if (!current) return; current.name = input('name').value; saveWorkouts(); renderList(); };
 $('text').oninput = () => { if (!current) return; current.text = $<HTMLTextAreaElement>('text').value; saveWorkouts(); renderList(); renderEditor(); };
 $('new').onclick = () => { add('New workout', '10m 50-75%\n20m 85%\n5m 60-40%\n'); input('name').select(); };
+$('coachPlan').onclick = () => {
+  const minutes = Math.min(Math.max(Math.round(+input('minutes').value) || 20, 1), 90);
+  input('minutes').value = String(minutes);
+  const { name, text } = coachWorkout(minutes);
+  add(name, text);
+};
 $('delete').onclick = () => {
   if (!current || !confirm(`Delete “${current.name}”?`)) return;
   const kind = kindOf(current);
@@ -338,6 +348,53 @@ $('planForm').onsubmit = async e => {
 input('match').checked = settings.match;
 $('match').onchange = () => { settings.match = input('match').checked; save('settings', settings); };
 
+// ---------- Coach ----------
+const coach = createCoach($('stage'), notice);
+input('coachOn').checked = settings.coach;
+$('coachOn').onchange = () => { settings.coach = input('coachOn').checked; save('settings', settings); if (ride) callCoach(ride); };
+$('mute').onclick = () => {
+  coach.muted = !coach.muted;
+  $('mute').setAttribute('aria-pressed', String(coach.muted)); $('mute').textContent = coach.muted ? 'Unmute coach' : 'Mute coach';
+};
+function slackOff(on: boolean) {
+  if ('effort' in trainer) trainer.effort = on ? 0.35 : 1;
+  $('slack').setAttribute('aria-pressed', String(on)); $('slack').textContent = on ? 'Try again' : 'Slack off';
+}
+$('slack').onclick = () => slackOff($('slack').getAttribute('aria-pressed') !== 'true');
+
+/** Brings the coach into a ride, or sends him away, as the switch says. */
+function callCoach(r: Ride) {
+  const { engine } = r;
+  $('stage').hidden = $('mute').hidden = !settings.coach; $('slack').hidden = !simulate || !settings.coach; slackOff(false);
+  r.road = undefined; coach.leave();
+  if (!settings.coach) return;
+  if (engine instanceof RouteRide) {
+    r.road = () => ({ distance: engine.distance, speed: engine.speed });
+    coach.start(routeCourse(engine.route));
+  } else {
+    const course = workoutCourse(engine.steps, r.ftp);
+    r.road = () => ({ distance: course.distanceAt(engine.elapsed), speed: course.distanceAt(engine.elapsed + 1) - course.distanceAt(engine.elapsed) });
+    coach.start(course);
+  }
+}
+
+/** Tells the coach how it is going, and shows the pace he asks for. */
+function report(r: Ride, dt: number, cadence: number | null) {
+  if (!r.road) return;
+  const { engine, recent } = r, route = engine instanceof RouteRide, block = route ? null : engine.position;
+  const pace = route ? paceFor(engine.slope, r.ftp, engine.mass) : engine.target ?? EASY_WATTS;
+  const power = recent.length ? recent.reduce((a, b) => a + b) / recent.length : null, { distance, speed } = r.road();
+  $('wantedWatts').textContent = `${Math.round(pace)} W`;
+  $('wanted').classList.toggle('slow', !r.paused && power !== null && power < pace * .85);
+  coach.update({
+    kind: route ? 'route' : 'workout', seconds: r.samples.length, paused: r.paused, power, cadence, heart: heart.heart, ftp: r.ftp, pace,
+    progress: route ? (engine.distance - r.startAt) / (engine.length - r.startAt) : engine.elapsed / engine.duration, slope: route ? engine.slope : 0,
+    left: route ? r.left : engine.duration - engine.elapsed,
+    block: block && { index: block.index, count: (engine as Engine).steps.length, remaining: block.remaining,
+      nextPace: (engine as Engine).steps[block.index + 1] ? stepWatts((engine as Engine).steps[block.index + 1], 0, r.ftp) * (engine as Engine).bias : null },
+  }, distance, speed, dt);
+}
+
 // ---------- Ride ----------
 let ride: Ride | null = null, wakeLock: WakeLockSentinel | null | undefined = null;
 
@@ -367,6 +424,7 @@ $('start').onclick = () => {
   $('back').hidden = $('skip').hidden = !!route;
   $('easier').textContent = route ? 'Easier gear' : '−5%';
   $('harder').textContent = route ? 'Harder gear' : '+5%';
+  callCoach(ride);
   $('library').hidden = true; $('ride').hidden = false; input('ftp').disabled = true;
   $('speedBox').hidden = !route;
   $('mapBox').hidden = !route?.path;
@@ -427,13 +485,13 @@ function tick() {
     // Repeated now and then in case the trainer dropped one.
     if ((command !== ride.sent && now - ride.sentAt >= 1000) || now - ride.sentAt >= 5000)
       send(ride, command, now, () => trainer.setSlope(command / 1000));
-    renderRide(ride, power, cadence);
+    renderRide(ride, power, cadence); report(ride, dt, cadence);
     return;
   }
   const target = ride.paused ? EASY_WATTS : engine.target ?? EASY_WATTS;
   const command = Math.round(!ride.paused && settings.match && powerSensor.power !== null ? ride.match.command(target) : target);
   if (command !== ride.sent && now - ride.sentAt >= 1000) send(ride, command, now, () => trainer.setTarget(command));
-  renderRide(ride, power, cadence);
+  renderRide(ride, power, cadence); report(ride, dt, cadence);
 }
 
 function renderRide(ride: Ride, power: number | null, cadence: number | null) {
@@ -513,8 +571,9 @@ async function finish() {
   lastActive = performance.now();
   for (const s of sensors) if (s.status === 'lost') s.release(); // no longer worth chasing
   $('library').hidden = false; $('ride').hidden = true; input('ftp').disabled = false;
-  if (!done.samples.length) { select(current); return; }
+  if (!done.samples.length) { coach.leave(); select(current); return; }
   const file = keep(done);
+  coach.finish(!done.engine.finished);
   openFile(file);
   let error = '';
   try { await past.save(file); }

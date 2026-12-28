@@ -283,7 +283,7 @@ export class Shifter extends BluetoothSensor {
 }
 
 class SimulatedTrainer extends Sensor {
-  target = 0; slope: number | null = null;
+  target = 0; slope: number | null = null; effort = 1; // 1 = does as told
   async connect() {}
   async start() {}
   async setTarget(watts: number) { this.target = watts; this.slope = null; }
@@ -302,10 +302,10 @@ export function simulated() {
   trainer.name = 'Simulated trainer'; powerSensor.name = 'Simulated power sensor';
   setInterval(() => {
     const noise = (Math.random() - 0.5) * 8;
-    let cadence = 88 + (Math.random() - 0.5) * 4;
-    if (trainer.slope === null) power += (trainer.target - power) * 0.25;
+    let cadence = 88 * (0.4 + 0.6 * trainer.effort) + (Math.random() - 0.5) * 4;
+    if (trainer.slope === null) power += (trainer.target * trainer.effort - power) * 0.25;
     else { // a rider holding 200 W on an 87 kg bike and body, 32-tooth chainring
-      power += (200 - power) * 0.25;
+      power += (200 * trainer.effort - power) * 0.25;
       for (let i = 0; i < 10; i++) {
         const resist = 87 * 9.81 * (trainer.slope + TRAINER_CRR) + TRAINER_DRAG / 2 * speed ** 2;
         speed = Math.min(Math.max(speed + (power / Math.max(speed, 0.5) - resist) / 87 * 0.05, 0.3), 30);
