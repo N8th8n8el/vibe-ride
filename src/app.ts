@@ -1,6 +1,6 @@
 import { parseWorkout, convertZWO, totalDuration, stepWatts, formatStep, Engine, PowerMatch, exportTCX, type Sample, type Step } from './core.ts';
 import { exportFIT } from './fit.ts';
-import { drawCharts, linePath, powerWindow, slopeColor, smooth, zoneColor } from './chart.ts';
+import { drawCharts, gridLines, linePath, powerWindow, slopeColor, smooth, zoneColor } from './chart.ts';
 import { drawPicture } from './picture.ts';
 import { burned, History, intervals, isDue, rideFile, type Account, type Kind, type RideFile, type Summary } from './history.ts';
 import { Trainer, PowerSensor, Shifter, HeartSensor, simulated } from './devices.ts';
@@ -455,7 +455,7 @@ function drawLive(id: string, trace: [number, number | null][], width: number, f
   if (!path) return;
   part('svg').setAttribute('viewBox', `0 0 ${width} 100`);
   part('path').setAttribute('d', path.d);
-  part('.high').textContent = String(Math.round(path.high)); part('.low').textContent = String(path.low);
+  part('.grid').innerHTML = gridLines(path.low, path.high, path.y);
 }
 
 /** A copy in the browser, in case the page or the computer stops halfway. */

@@ -16,6 +16,17 @@ export function bin(values: (number | null | undefined)[], n: number): Values {
   });
 }
 
+/** At most three round values from low to high. */
+export function ticks(low: number, high: number): number[] {
+  for (let power = 1; ; power *= 10) for (const factor of [1, 2, 2.5, 5]) {
+    const step = power * factor, first = Math.ceil(low / step), count = Math.floor(high / step) - first + 1;
+    if (Number.isInteger(step) && count <= 3) return Array.from({ length: Math.max(0, count) }, (_, i) => (first + i) * step);
+  }
+}
+/** Labelled horizontal lines, given the scale from values to percent of the height. */
+export const gridLines = (low: number, high: number, y: (v: number) => number) =>
+  ticks(low, high).map(v => `<b style="--y:${y(v).toFixed(1)}%"></b><span style="--y:${y(v).toFixed(1)}%">${v}</span>`).join('');
+
 /** Charts below each other on one time axis, with a shared crosshair. */
 export function drawCharts(box: HTMLElement, samples: Sample[], charts: Chart[], time: (s: number) => string) {
   const parts = charts.map(({ label, unit, color, fromZero, value, target }) => {
@@ -30,13 +41,13 @@ export function drawCharts(box: HTMLElement, samples: Sample[], charts: Chart[],
 
     const figure = document.createElement('figure');
     figure.innerHTML = `<figcaption><span class="title"></span><span class="readout"></span></figcaption>
-      <div class="plot"><span class="high"></span><span class="low"></span>
+      <div class="plot"><div class="grid"></div>
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img"><path class="goal"/><path class="value"/></svg><i hidden></i></div>`;
     const $ = (s: string) => figure.querySelector<HTMLElement>(s)!;
     $('.title').textContent = `${label}, ${unit}`;
     if (hasTarget) $('.title').insertAdjacentHTML('beforeend', ' <span class="legend"><b></b> ridden <b class="goal"></b> target</span>');
     figure.style.setProperty('--series', color);
-    $('.high').textContent = String(Math.round(high)); $('.low').textContent = String(Math.round(low));
+    $('.grid').innerHTML = gridLines(low, high, y);
     $('svg').setAttribute('aria-label', `${label} over the ride, from ${Math.round(Math.min(...known))} to ${Math.round(top)} ${unit}`);
     $('path.goal').setAttribute('d', path(targets)); $('path.value').setAttribute('d', path(values));
     return { figure, line: $('i'), readout: $('.readout'), show(at: number) {
@@ -61,8 +72,9 @@ export function linePath(trace: [x: number, value: number | null][], fromZero = 
   if (low > high) return null;
   if (fromZero) low = 0;
   high = Math.max(high, low + 20); // so that small changes don't look dramatic
-  const d = trace.map(([x, v], i) => v === null ? '' : `${i && trace[i - 1]![1] !== null ? 'L' : 'M'}${x.toFixed(1)},${(95 - (v - low) / (high - low) * 90).toFixed(1)}`).join('');
-  return { d, low, high };
+  const y = (v: number) => 95 - (v - low) / (high - low) * 90;
+  const d = trace.map(([x, v], i) => v === null ? '' : `${i && trace[i - 1]![1] !== null ? 'L' : 'M'}${x.toFixed(1)},${y(v).toFixed(1)}`).join('');
+  return { d, low, high, y };
 }
 
 /** Averages every value with its neighbours, looking equally far back and ahead so that nothing shifts in time. */

@@ -50,7 +50,9 @@ figcaption { display: flex; justify-content: space-between; gap: 10px; font-size
 .plot { position: relative; height: 110px; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
 .plot svg { width: 100%; height: 100%; display: block; } .plot path { fill: none; vector-effect: non-scaling-stroke; stroke-width: 2; stroke-linejoin: round; }
 .plot path.value { stroke: var(--series); } .plot path.goal { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 4 3; }
-.plot span { position: absolute; left: 6px; font-size: 11px; color: var(--muted); background: var(--panel); padding: 0 3px; border-radius: 3px; opacity: .85; pointer-events: none; } .plot .high { top: 3px; } .plot .low { bottom: 3px; }
+.plot span { position: absolute; left: 6px; font-size: 11px; color: var(--muted); background: var(--panel); padding: 0 3px; border-radius: 3px; opacity: .85; pointer-events: none; }
+.grid b { position: absolute; left: 0; right: 0; top: var(--y); border-top: 1px solid var(--line); } .plot svg { position: relative; }
+.plot .grid span { top: clamp(8px, var(--y), 100% - 8px); translate: 0 -50%; z-index: 1; }
 .plot i { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--text); pointer-events: none; }
 #editor { padding: 18px 24px; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
 #name { flex: 1; min-width: 160px; font-size: 20px; font-weight: 600; }
