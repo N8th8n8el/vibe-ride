@@ -81,6 +81,10 @@ dialog::backdrop { background: #0007; }
 .numbers:has(#heartBox:not([hidden])) b { font-size: clamp(44px, 7.5vw, 130px); }
 .target b { color: var(--accent); }
 #ride .graph { height: 24vh; min-height: 120px; }
+.live .plot { height: 12vh; min-height: 80px; } .live .plot span { left: auto; right: 6px; }
+#powerChart { --series: var(--accent); } #heartChart { --series: #cf3d3d; }
+#ride:has(#powerChart:not([hidden])) .graph { height: 16vh; min-height: 90px; } /* leaves room for both graphs on routes */
+#ride:has(#powerChart:not([hidden])) .plot { height: 8vh; min-height: 56px; }
 .controls button { padding: 11px 20px; font-size: 17px; }
 @media (max-width: 760px) {
   #library { display: flex; flex-direction: column; overflow: auto; }

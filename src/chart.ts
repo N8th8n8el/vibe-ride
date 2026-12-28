@@ -54,6 +54,17 @@ export function drawCharts(box: HTMLElement, samples: Sample[], charts: Chart[],
   box.onpointerleave = () => { for (const p of parts) { p.line.hidden = true; p.readout.textContent = ''; } };
 }
 
+/** An SVG path through values by position, on a scale of 0 to 100 from high to low. Gaps in the readings stay gaps. */
+export function linePath(trace: [x: number, value: number | null][], fromZero = false) {
+  let low = Infinity, high = -Infinity;
+  for (const [, v] of trace) if (v !== null) { low = Math.min(low, v); high = Math.max(high, v); }
+  if (low > high) return null;
+  if (fromZero) low = 0;
+  high = Math.max(high, low + 20); // so that small changes don't look dramatic
+  const d = trace.map(([x, v], i) => v === null ? '' : `${i && trace[i - 1]![1] !== null ? 'L' : 'M'}${x.toFixed(1)},${(95 - (v - low) / (high - low) * 90).toFixed(1)}`).join('');
+  return { d, low, high };
+}
+
 /** Averages every value with its neighbours, looking equally far back and ahead so that nothing shifts in time. */
 export function smooth(values: (number | null | undefined)[], width: number): Values {
   const reach = Math.floor(width / 2);

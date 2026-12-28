@@ -1,6 +1,6 @@
 import { parseWorkout, convertZWO, totalDuration, stepWatts, formatStep, Engine, PowerMatch, exportTCX, type Sample, type Step } from './core.ts';
 import { exportFIT } from './fit.ts';
-import { drawCharts, powerWindow, slopeColor, smooth, zoneColor } from './chart.ts';
+import { drawCharts, linePath, powerWindow, slopeColor, smooth, zoneColor } from './chart.ts';
 import { drawPicture } from './picture.ts';
 import { burned, History, intervals, isDue, rideFile, type Account, type Kind, type RideFile, type Summary } from './history.ts';
 import { Trainer, PowerSensor, Shifter, HeartSensor, simulated } from './devices.ts';
@@ -14,7 +14,7 @@ interface Ride {
   name: string; ftp: number;
   engine: Engine | RouteRide; match: PowerMatch; paused: boolean;
   last: number; sent: number | null; sentAt: number; recordedAt: number;
-  samples: Sample[]; trace: [number, number][]; recent: number[];
+  samples: Sample[]; trace: [number, number][]; heartTrace: [number, number | null][]; recent: number[];
   startAt: number;
   y: (watts: number) => number; line: SVGElement; now: SVGElement;
 }
@@ -334,13 +334,15 @@ $('start').onclick = () => {
   ride = {
     name: current.name || 'Untitled', ftp: settings.ftp,
     engine: route ? new RouteRide(route, settings.mass, (+input('startAt').value || 0) * 1000) : new Engine(steps, settings.ftp), match: new PowerMatch(), paused: false,
-    last: performance.now(), sent: null, sentAt: 0, samples: [], trace: [], recent: [], recordedAt: 0, startAt: 0,
+    last: performance.now(), sent: null, sentAt: 0, samples: [], trace: [], heartTrace: [], recent: [], recordedAt: 0, startAt: 0,
     y: route ? (drawRoute(graph('graph'), route), () => 0) : drawWorkout(graph('graph'), steps, settings.ftp),
     line: svg('polyline', { class: 'actual' }),
     now: svg('line', { class: 'now', y1: 0, y2: 100 }),
   };
   if (ride.engine instanceof RouteRide) ride.startAt = ride.engine.distance;
   $('graph').append(ride.line, ride.now);
+  $('powerChart').hidden = $('heartChart').hidden = true;
+  $('heartTitle').textContent = route ? 'Heart rate since the start, bpm' : 'Heart rate, bpm';
   $('rideName').textContent = current.name; badge('nowKind', kindOf(current));
   $('back').hidden = $('skip').hidden = !!route;
   $('easier').textContent = route ? 'Easier gear' : '−5%';
@@ -382,6 +384,8 @@ function tick() {
         ...(engine instanceof RouteRide && { altitude: engine.altitude, distance: engine.distance - ride.startAt }),
         ...(engine instanceof Engine && engine.target !== null && { target: Math.round(engine.target) }) });
       if (engine instanceof Engine) ride.trace.push([engine.elapsed, power ?? 0]);
+      ride.heartTrace.push([engine instanceof RouteRide ? ride.samples.length : engine.elapsed, heart.heart]);
+      renderLive(ride);
       if (ride.samples.length % 10 === 0) keep(ride);
     }
     if (engine.finished) return finish();
@@ -436,6 +440,22 @@ function renderRide(ride: Ride, power: number | null, cadence: number | null) {
   const watts = smooth(ride.trace.map(([, w]) => w), powerWindow(engine.duration));
   ride.line.setAttribute('points', ride.trace.map(([x], i) => `${x.toFixed(1)},${Math.max(0, ride.y(watts[i]!)).toFixed(1)}`).join(' '));
   ride.now.setAttribute('x1', String(engine.elapsed)); ride.now.setAttribute('x2', String(engine.elapsed));
+}
+
+/** Workouts share the time axis of the blocks above, which already show the power. Routes show the time ridden, as minutes would vanish on a distance axis. */
+function renderLive({ engine, heartTrace, samples }: Ride) {
+  const route = engine instanceof RouteRide, width = route ? Math.max(300, samples.length) : engine.duration;
+  const watts = route ? smooth(samples.map(s => s.power), powerWindow(samples.length)) : [];
+  drawLive('powerChart', watts.map((w, i) => [i + 1, w]), width, true);
+  drawLive('heartChart', heartTrace, width);
+}
+function drawLive(id: string, trace: [number, number | null][], width: number, fromZero = false) {
+  const path = linePath(trace, fromZero), part = (s: string) => $(id).querySelector(s)!;
+  $(id).hidden = !path;
+  if (!path) return;
+  part('svg').setAttribute('viewBox', `0 0 ${width} 100`);
+  part('path').setAttribute('d', path.d);
+  part('.high').textContent = String(Math.round(path.high)); part('.low').textContent = String(path.low);
 }
 
 /** A copy in the browser, in case the page or the computer stops halfway. */
