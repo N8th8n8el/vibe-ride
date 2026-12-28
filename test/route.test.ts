@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import { simulateSlope, parseClick } from '../src/core.ts';
+import { LIBRARY } from '../src/library.ts';
 import * as r from '../src/route.ts';
 import { decodeShape } from '../src/routing.ts';
 
@@ -92,4 +94,19 @@ test('finds places on the track, also on the way back and past the ends', () => 
   assert.deepEqual(r.trackUntil(track, 9999).at(-1), [0, 0]);
   const east = r.buildTrack([{ lat: 0, lon: 179.99, ele: 0 }, { lat: 0, lon: -179.99, ele: 0 }]); // across the date line
   near(east[1][1], 2224, 1);
+});
+
+test('included routes are complete, rideable and credited', () => {
+  const folder = new URL('../public/routes/', import.meta.url);
+  assert.deepEqual(readdirSync(folder).sort(), LIBRARY.map(x => `${x.id}.gpx`).sort());
+  for (const { id, via } of LIBRARY) {
+    const xml = readFileSync(new URL(`${id}.gpx`, folder), 'utf8'), { name, points } = r.parseGPX(xml), route = r.buildRoute(points);
+    assert.ok(name && points.every(p => p.ele !== null), id);
+    assert.ok(r.ascent(route) > 600, id);
+    assert.ok(route.track!.length > 50, `${id} has no map`);
+    near(route.track!.at(-1)![0], r.routeLength(route), 21);
+    for (let d = 0; d < r.routeLength(route); d += 50) assert.ok(Math.abs(r.slopeAt(route, d, 100)) < 0.24, `${id} at ${d} m`);
+    assert.match(xml, /OpenStreetMap contributors, ODbL[\s\S]*Heights: /, id);
+    assert.match(via, /© OpenStreetMap contributors, heights /, id);
+  }
 });

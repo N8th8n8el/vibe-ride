@@ -5,6 +5,7 @@ import { drawPicture } from './picture.ts';
 import { burned, History, intervals, isDue, rideFile, type Account, type Kind, type RideFile, type Summary } from './history.ts';
 import { Trainer, PowerSensor, Shifter, HeartSensor, simulated } from './devices.ts';
 import { altitudeAt, ascent, buildRoute, COG, GEARS, parseGPX, routeLength, RouteRide, slopeAt, trackBounds, trackUntil, trainerSlope, WHEEL, type Point, type Route, type TrackPoint } from './route.ts';
+import { LIBRARY } from './library.ts';
 import { addElevation, planRoute } from './routing.ts';
 import './style.css';
 
@@ -705,13 +706,25 @@ if (!simulate) (async () => {
   if (account.connected) await syncAll();
 })().catch(e => { if (account.connected && !ride) notice(`Not all rides are on Intervals.icu yet: ${e.message}`); });
 
-if (!load('hasSellaRonda', false)) { // a real route to start with, added once
-  try {
-    const r = await fetch('sella-ronda.gpx');
-    const { name, points } = parseGPX(await r.text());
-    workouts.splice(1, 0, { id: newId(), name, text: '', route: buildRoute(points),
-      via: 'Corvara → Passo Gardena → Passo Sella → Passo Pordoi → Arabba → Passo Campolongo → Corvara. Map data © OpenStreetMap contributors.' });
-    if (saveWorkouts()) save('hasSellaRonda', true);
-    renderList();
-  } catch { /* tried again next time */ }
+const included = load<string[]>('includedRoutes', []); // each is added once, so deleting it sticks
+const missing = LIBRARY.filter(r => !included.includes(r.id));
+if (missing.length) {
+  const files = await Promise.allSettled(missing.map(async ({ id }) => {
+    const r = await fetch(`routes/${id}.gpx`);
+    if (!r.ok) throw new Error(`${id} is missing`);
+    return parseGPX(await r.text());
+  }));
+  files.forEach((file, i) => {
+    if (file.status === 'rejected') return; // tried again next time
+    const { id, via } = missing[i], route = buildRoute(file.value.points);
+    included.push(id);
+    if (id === 'sella-ronda' && load('hasSellaRonda', false)) { // added by an older version, with other heights
+      const old = workouts.find(w => w.route && w.via?.startsWith('Corvara → Passo Gardena'));
+      if (old) Object.assign(old, { route, via });
+      return;
+    }
+    workouts.push({ id: newId(), name: file.value.name, text: '', route, via });
+  });
+  if (saveWorkouts()) save('includedRoutes', included);
+  renderList(); renderEditor();
 }

@@ -3,7 +3,7 @@
 Indoor cycling in the browser. Vibe Ride connects to a smart trainer over Bluetooth and runs structured workouts or real climbs on it.
 
 - **Workouts** are plain text, such as `5x (3m 110%, 2m 55%)`. You can also import `.zwo` files.
-- **Routes** come from `.gpx` files or a list of places. The trainer follows the slope, with virtual gears, and a simple map shows where you are. The Sella Ronda in the Dolomites is included.
+- **Routes** come from `.gpx` files or a list of places. The trainer follows the slope, with virtual gears, and a simple map shows where you are. Eleven famous ones are included, such as Alpe d'Huez, Mont Ventoux, the Stelvio and the Sella Ronda.
 - **Devices:** a smart trainer, a power sensor such as power pedals, a heart rate sensor, and a Zwift Click for shifting.
 - **History** is saved on your computer. Export rides as `.fit` or `.tcx`, or upload them to [Intervals.icu](https://intervals.icu).
 
@@ -68,6 +68,13 @@ When you plan a route, the places you enter are sent to [Photon](https://photon.
 
 The code is available under the [MIT licence](LICENSE).
 
-The exception is [`public/sella-ronda.gpx`](public/sella-ronda.gpx), which is available under the [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/). It was made with [BRouter](https://brouter.de) from map data [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+The exception is the included routes in [`public/routes`](public/routes). Their roads are map data [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/) and routed with [BRouter](https://brouter.de). Their heights were read from these open terrain models at points along the road and rounded. The Italian ones were also smoothed:
+
+| Routes | Heights | Licence |
+| --- | --- | --- |
+| Alpe d'Huez, Mont Ventoux, Tourmalet, Galibier | [RGE ALTI](https://www.data.gouv.fr/datasets/rge-alti-r), IGN France, read on 28 December 2026 | [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/) |
+| Stelvio, Mortirolo, Monte Zoncolan, Sella Ronda | [TINITALY 1.1](https://doi.org/10.13127/tinitaly/1.1), Tarquini et al., INGV | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Angliru, Sa Calobra | MDT05, [CC BY 4.0 scne.es](https://www.scne.es) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Gotthard Pass | © [swisstopo](https://www.swisstopo.admin.ch) | [Free use with credit](https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices) |
 
 Vibe Ride is an independent project, not affiliated with Zwift, Intervals.icu or any other company named here.
