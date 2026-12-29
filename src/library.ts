@@ -20,5 +20,6 @@ export const LIBRARY = [
   route('zoncolan', 'Ovaro → Monte Zoncolan', TINITALY),
   route('angliru', 'La Vega → Alto de l’Angliru', MDT),
   route('sa-calobra', 'Sa Calobra → Coll dels Reis', MDT),
+  route('puig-major', 'Sóller → Mirador de ses Barques → Túnel de Monnàber', MDT),
   route('gotthard-tremola', 'Airolo → Val Tremola → Gotthard Pass', SWISSTOPO),
 ];
