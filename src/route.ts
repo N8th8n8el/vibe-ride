@@ -137,6 +137,8 @@ export function trainerSlope(slope: number, gear: number, realRatio: number, whe
   return r * slope + (r - 1) * CRR + (r ** 3 - 1) * DRAG * wheelSpeed ** 2 / (mass * G);
 }
 
+const STALL_SPEED = 1.5; // m/s; below this, the same power no longer pushes harder
+
 export class RouteRide {
   distance: number;
   speed = 0; // m/s
@@ -156,7 +158,7 @@ export class RouteRide {
     for (let left = dt; left > 0; left -= 0.25) {
       const h = Math.min(left, 0.25), angle = Math.atan(this.slope);
       const resist = this.mass * G * (Math.sin(angle) + CRR * Math.cos(angle)) + DRAG * this.speed ** 2;
-      const push = power / Math.max(this.speed, 1.5);
+      const push = power / Math.max(this.speed, STALL_SPEED);
       this.speed = clamp(this.speed + (push - resist) / this.mass * h, 0, 22); // brakes at ~80 km/h
       this.distance = Math.min(this.distance + this.speed * h, this.length);
     }
@@ -187,4 +189,16 @@ export function timeLeft(ride: RouteRide, power: (slope: number) => number): num
     rest.advance(1, power(rest.slope));
   }
   return seconds;
+}
+
+/**
+ * Seconds for a whole route at a steady power, or null if that would take over a day. Where the slope is too steep
+ * for that power, it expects enough extra to keep rolling at about 6 km/h.
+ */
+export function rideTime(route: Route, mass: number, power: number): number | null {
+  return timeLeft(new RouteRide(route, mass), slope => {
+    const angle = Math.atan(slope);
+    const resist = mass * G * (Math.sin(angle) + CRR * Math.cos(angle)) + DRAG * STALL_SPEED ** 2;
+    return Math.max(power, resist * STALL_SPEED * 1.1); // 10% spare, to get going again
+  });
 }

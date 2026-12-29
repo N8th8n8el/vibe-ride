@@ -5,7 +5,7 @@ import { routeMap } from './map.ts';
 import { drawPicture } from './picture.ts';
 import { averages, burned, History, intervals, isDue, rideFile, type Account, type Kind, type RideFile, type Summary } from './history.ts';
 import { Trainer, PowerSensor, Shifter, HeartSensor, simulated } from './devices.ts';
-import { altitudeAt, ascent, buildRoute, COG, GEARS, parseGPX, routeLength, RouteRide, powerBySlope, slopeAt, timeLeft, trainerSlope, WHEEL, type Point, type Route } from './route.ts';
+import { altitudeAt, ascent, buildRoute, COG, GEARS, parseGPX, routeLength, RouteRide, powerBySlope, rideTime, slopeAt, timeLeft, trainerSlope, WHEEL, type Point, type Route } from './route.ts';
 import { LIBRARY } from './library.ts';
 import { HOUR_WORKOUTS } from './workouts.ts';
 import { addElevation, planRoute } from './routing.ts';
@@ -119,6 +119,15 @@ function drawRoute(el: SVGSVGElement, route: Route) {
 const maps: Record<string, ReturnType<typeof routeMap>> = {};
 const mapIn = (id: 'previewMap' | 'map') => maps[id] ??= routeMap($(id), id === 'map');
 const km = (m: number) => `${(m / 1000).toFixed(1)} km`;
+const ROUTE_EFFORT = 0.75; // of FTP, a steady effort that can be held for hours
+const estimates = new WeakMap<Route, { key: string; seconds: number | null }>(); // the list redraws often
+/** How long a whole route takes at a steady effort, such as "about 1.4 h", or nothing if it can't be ridden in a day. */
+function routeTime(route: Route): string {
+  const watts = settings.ftp * ROUTE_EFFORT, key = `${watts} ${settings.mass}`;
+  let known = estimates.get(route);
+  if (known?.key !== key) estimates.set(route, known = { key, seconds: rideTime(route, settings.mass, watts) });
+  return known.seconds === null ? '' : `about ${Math.max(known.seconds / 3600, 0.1).toFixed(1)} h`;
+}
 const percent = (s: number) => (s * 100).toFixed(1).replace('-', '−').replace('−0.0', '0.0');
 
 // ---------- Devices ----------
@@ -223,7 +232,7 @@ function renderList() {
       r.id === opened?.id, () => openRide(r.id)))
     : workouts.filter(w => kindOf(w) === view).map(w => {
       const { steps } = w.route ? { steps: null } : tryParse(w.text);
-      return item(w.name, w.route ? `${km(routeLength(w.route))}, ${Math.round(ascent(w.route))} m up` : steps ? time(totalDuration(steps)) : 'Has an error', w === current, () => select(w));
+      return item(w.name, w.route ? [km(routeLength(w.route)), `${Math.round(ascent(w.route))} m up`, routeTime(w.route)].filter(Boolean).join(', ') : steps ? time(totalDuration(steps)) : 'Has an error', w === current, () => select(w));
     });
   $('list').replaceChildren(...items);
   $('empty').textContent = items.length ? '' : view === 'history' ? 'No rides yet. They appear here when you finish one.' : `No ${view}s yet.`;
@@ -257,6 +266,8 @@ function renderEditor() {
     let steepest = 0;
     for (let d = 0; d < routeLength(route); d += 50) steepest = Math.max(steepest, slopeAt(route, d, 100));
     $('summary').textContent = `${km(routeLength(route))} · ${Math.round(ascent(route))} m of climbing · steepest 100 m: ${percent(steepest)}%`;
+    const estimate = routeTime(route);
+    if (estimate) $('summary').textContent += ` · ${estimate} at ${Math.round(settings.ftp * ROUTE_EFFORT)} W (${ROUTE_EFFORT * 100}% of FTP)`;
     $('via').textContent = current.via ?? '';
     return;
   }
@@ -313,7 +324,7 @@ input('ftp').value = String(settings.ftp);
 $('ftp').onchange = () => {
   settings.ftp = Math.min(Math.max(Math.round(+input('ftp').value) || 215, 50), 600);
   input('ftp').value = String(settings.ftp);
-  save('settings', settings); renderEditor();
+  save('settings', settings); renderList(); renderEditor();
 };
 $('startAt').oninput = renderEditor;
 for (const [id, key] of [['mass', 'mass'], ['ring', 'ring']] as const) {
@@ -321,7 +332,7 @@ for (const [id, key] of [['mass', 'mass'], ['ring', 'ring']] as const) {
   el.value = String(settings[key]);
   el.onchange = () => {
     const v = Math.round(+el.value);
-    if (v >= +el.min && v <= +el.max) { settings[key] = v; save('settings', settings); }
+    if (v >= +el.min && v <= +el.max) { settings[key] = v; save('settings', settings); renderList(); renderEditor(); }
     el.value = String(settings[key]);
   };
 }
