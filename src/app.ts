@@ -35,10 +35,10 @@ const save = (key: string, value: unknown) => {
   catch { notice('This browser could not save your changes.'); return false; }
 };
 const newId = () => crypto.randomUUID();
-const settings = { ftp: 215, match: true, mass: 87, ring: 32, ...load('settings', {}) };
-if (!load('ftp215', false)) { // moves browsers off the old default of 200 once, so a later choice of 200 sticks
-  if (settings.ftp === 200) settings.ftp = 215;
-  if (save('settings', settings)) save('ftp215', true);
+const settings = { ftp: 207, match: true, mass: 87, ring: 32, ...load('settings', {}) };
+if (!load('ftp207', false)) { // moves browsers off the old defaults (215, and 200 before it) once, so a later choice of either sticks
+  if (settings.ftp === 215 || (settings.ftp === 200 && !load('ftp215', false))) settings.ftp = 207;
+  if (save('settings', settings)) save('ftp207', true);
 }
 if (!load('ring32', false)) { // the default was 40; move a saved 40 along once
   if (settings.ring === 40) settings.ring = 32;
@@ -322,7 +322,7 @@ $('file').onchange = async () => {
 };
 input('ftp').value = String(settings.ftp);
 $('ftp').onchange = () => {
-  settings.ftp = Math.min(Math.max(Math.round(+input('ftp').value) || 215, 50), 600);
+  settings.ftp = Math.min(Math.max(Math.round(+input('ftp').value) || 207, 50), 600);
   input('ftp').value = String(settings.ftp);
   save('settings', settings); renderList(); renderEditor();
 };
