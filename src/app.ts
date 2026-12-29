@@ -7,6 +7,7 @@ import { averages, burned, History, intervals, isDue, rideFile, type Account, ty
 import { Trainer, PowerSensor, Shifter, HeartSensor, simulated } from './devices.ts';
 import { altitudeAt, ascent, buildRoute, COG, GEARS, parseGPX, routeLength, RouteRide, powerBySlope, slopeAt, timeLeft, trainerSlope, WHEEL, type Point, type Route } from './route.ts';
 import { LIBRARY } from './library.ts';
+import { HOUR_WORKOUTS } from './workouts.ts';
 import { addElevation, planRoute } from './routing.ts';
 import './style.css';
 
@@ -57,7 +58,13 @@ if (!load('hasQuickTest', false)) { // added once, so deleting it sticks
   workouts.unshift({ id: newId(), name: 'One-minute test', text: '10s 50%\n10s 75%\n10s 100%\n10s 60%\n10s 120%\n10s 50%\n' });
   if (saveWorkouts()) save('hasQuickTest', true);
 }
-let current: Workout | undefined = workouts[0];
+const includedWorkouts = load<string[]>('includedWorkouts', []); // each is added once, so deleting it sticks
+const newWorkouts = HOUR_WORKOUTS.filter(w => !includedWorkouts.includes(w.id));
+if (newWorkouts.length) {
+  workouts.push(...newWorkouts.map(({ name, text }) => ({ id: newId(), name, text })));
+  if (saveWorkouts()) save('includedWorkouts', [...includedWorkouts, ...newWorkouts.map(w => w.id)]);
+}
+let current: Workout | undefined;
 
 // ---------- Small helpers ----------
 function notice(message: string) { $('notice').textContent = message; $('notice').hidden = !message; }
@@ -194,7 +201,7 @@ const HELP: Record<Kind, string> = {
 };
 const kindOf = (w: Workout): Kind => w.route ? 'route' : 'workout';
 function badge(id: string, kind: Kind) { $(id).dataset.kind = kind; $(id).textContent = kind === 'route' ? 'Route' : 'Workout'; }
-let view: View = 'workout';
+let view: View = 'route';
 let rides: Summary[] = [], opened: RideFile | undefined;
 
 function renderList() {
@@ -715,7 +722,7 @@ addEventListener('keydown', e => {
 addEventListener('beforeunload', e => { if (ride) { if (ride.samples.length) keep(ride); e.preventDefault(); } });
 
 new Worker(new URL('./ticker.ts', import.meta.url), { type: 'module' }).onmessage = () => { rest(); tick(); };
-select(current);
+show('route');
 
 for (const key of simulate ? ['lastSimulatedRide'] : ['lastRide']) { // from before there was a history
   const samples = load<Sample[]>(key, []);
@@ -752,5 +759,6 @@ if (missing.length) {
     workouts.push({ id: newId(), name: file.value.name, text: '', route, via });
   });
   if (saveWorkouts()) save('includedRoutes', included);
-  renderList(); renderEditor();
+  if (view === 'route' && !current) show('route'); // the first visit starts without any
+  else { renderList(); renderEditor(); }
 }
