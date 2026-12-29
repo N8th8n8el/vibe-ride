@@ -150,3 +150,14 @@ test('the time left learns the power on each slope', () => {
   assert.ok(Math.abs(guess - seconds) < Math.abs(plain - seconds) / 2);
   near(r.powerBySlope([{ slope: 0.06, power: 200 }])(-0.05), 200, 0.001); // not ridden yet: the average
 });
+test('estimates the time for a whole route', () => {
+  const gentle = ramp(0.05, 5000), steep = ramp(0.2, 3000);
+  assert.equal(r.rideTime(gentle, 84, 200), r.timeLeft(new r.RouteRide(gentle, 84), () => 200));
+  assert.ok(r.rideTime(gentle, 84, 250)! < r.rideTime(gentle, 84, 200)!);
+  assert.equal(r.timeLeft(new r.RouteRide(steep, 84), () => 160), null); // stalls without pushing harder
+  near(r.rideTime(steep, 84, 160)!, 3000 / 1.65, 40);
+  for (const { id } of LIBRARY) {
+    const route = r.buildRoute(r.parseGPX(readFileSync(new URL(`../public/routes/${id}.gpx`, import.meta.url), 'utf8')).points);
+    assert.ok(r.rideTime(route, 87, 100), id);
+  }
+});
