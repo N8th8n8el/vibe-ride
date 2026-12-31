@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { linePath, smooth, ticks, timeTicks } from '../src/chart.ts';
+import { gaugeAngle, linePath, smooth, ticks, timeTicks, zoneIndex, ZONES } from '../src/chart.ts';
 import { profile } from '../src/picture.ts';
 import { rideFile } from '../src/history.ts';
 
@@ -38,4 +38,10 @@ test('the altitude profile is even in distance, also with stops', () => {
   const ride = (points: number[][]) => rideFile('r', 200, points.map(([d, a], i) => at(d, a, i)));
   assert.deepEqual(profile(ride([[0, 100], [0, 100], [10, 110], [10, 110], [40, 140]]), 4), [100, 110, 120, 130, 140]);
   assert.deepEqual(profile(ride([[0, 100]]), 2), [100, 100, 100]);
+});
+test('power falls into the right zone and place on the gauge', () => {
+  const zone = (f: number) => ZONES[zoneIndex(f)]!.name;
+  assert.deepEqual([0, .55, .56, .75, .9, 1, 1.05, 1.2, 1.5, 1.51, 9].map(zone), ['Recovery', 'Recovery', 'Endurance', 'Endurance', 'Tempo',
+    'Threshold', 'Threshold', 'VO2 max', 'Anaerobic', 'Neuromuscular', 'Neuromuscular']);
+  assert.deepEqual([-1, 0, 1, 2, 5, Infinity].map(gaugeAngle), [-120, -120, 0, 120, 120, 120]);
 });
