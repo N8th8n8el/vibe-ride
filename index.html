@@ -85,7 +85,15 @@
 <main id="ride" hidden>
   <p class="kind"><b id="nowKind"></b> <strong id="rideName"></strong></p>
   <div id="numbers">
-    <div><b id="power">–</b><span>Power, W</span><small id="powerMean"></small></div>
+    <div id="powerBox">
+      <svg id="gauge" viewBox="0 0 200 152">
+        <g id="zones"></g>
+        <path id="needle" d="M100 1 L105 36 H95 Z"/>
+        <text class="unit" x="100" y="60">Power, W</text>
+        <text id="power" x="100" y="104">–</text>
+        <text id="zone" x="100" y="123"></text><text id="zoneName" x="100" y="138"></text>
+      </svg>
+      <small id="powerMean"></small></div>
     <div id="speedBox"><b id="speed">–</b><span>Speed, km/h</span><small id="speedMean"></small></div>
     <div class="target"><b id="target">–</b><span id="bias">Target, W</span></div>
     <div><b id="cadence">–</b><span>Cadence, rpm</span><small id="cadenceMean"></small></div>

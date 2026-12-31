@@ -36,7 +36,7 @@ Without a trainer, click **Simulate** instead.
 
 **3. Ride**
 
-Set your FTP at the top right, choose a workout or a route, and click **Start ride**.
+Set your FTP at the top right, choose a workout or a route, and click **Start ride**. The dial shows your current power and which of the seven training zones it is in, from recovery to neuromuscular. The zones follow from your FTP.
 
 ### Connect automatically
 

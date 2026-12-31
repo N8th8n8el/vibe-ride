@@ -101,5 +101,17 @@ export function smooth(values: (number | null | undefined)[], width: number): Va
 /** Seconds to average power over in graphs. Trainers swing every 8 to 10 s; short tests have blocks that long. */
 export const powerWindow = (seconds: number) => seconds < 300 ? 5 : 15;
 
-export const zoneColor = (f: number) => f < .6 ? '#8a939b' : f < .76 ? '#3d86d8' : f < .91 ? '#35a162' : f < 1.06 ? '#d9a51d' : f < 1.21 ? '#e0762a' : '#cf3d3d';
+/** Power zones after Coggan. Each one ends below `end`, a fraction of FTP. */
+export const ZONES = [
+  { name: 'Recovery', end: .56, color: '#8a939b' }, { name: 'Endurance', end: .76, color: '#3d86d8' },
+  { name: 'Tempo', end: .91, color: '#35a162' }, { name: 'Threshold', end: 1.06, color: '#d9a51d' },
+  { name: 'VO2 max', end: 1.21, color: '#e0762a' }, { name: 'Anaerobic', end: 1.51, color: '#cf3d3d' },
+  { name: 'Neuromuscular', end: Infinity, color: '#9a4fc4' },
+];
+export const zoneIndex = (f: number) => ZONES.findIndex(z => f < z.end);
+export const zoneColor = (f: number) => ZONES[zoneIndex(f)]!.color;
+
+const GAUGE_END = 2; // of FTP; the needle stops there in a sprint
+/** Where a power sits on the gauge, in degrees clockwise from the top. */
+export const gaugeAngle = (f: number) => Math.min(Math.max(f / GAUGE_END, 0), 1) * 240 - 120;
 export const slopeColor = (s: number) => s < -.01 ? '#6fa8dc' : s < .02 ? '#8a939b' : s < .04 ? '#35a162' : s < .06 ? '#d9a51d' : s < .09 ? '#e0762a' : '#cf3d3d';

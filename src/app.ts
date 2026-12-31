@@ -1,6 +1,6 @@
 import { parseWorkout, convertZWO, totalDuration, stepWatts, formatStep, Engine, PowerMatch, exportTCX, type Sample, type Step } from './core.ts';
 import { exportFIT } from './fit.ts';
-import { drawCharts, gridLines, linePath, powerWindow, slopeColor, smooth, timeAxis, zoneColor } from './chart.ts';
+import { drawCharts, gaugeAngle, gridLines, linePath, powerWindow, slopeColor, smooth, timeAxis, zoneColor, zoneIndex, ZONES } from './chart.ts';
 import { routeMap } from './map.ts';
 import { drawPicture } from './picture.ts';
 import { averages, burned, History, intervals, isDue, rideFile, type Account, type Kind, type RideFile, type Summary } from './history.ts';
@@ -102,6 +102,28 @@ function drawWorkout(el: SVGSVGElement, steps: Step[], ftp: number) {
   });
   el.replaceChildren(...shapes, svg('line', { class: 'ftp', x1: 0, x2: total, y1: y(ftp), y2: y(ftp) }));
   return y;
+}
+
+/** Draws the power zones as the dial of a speedometer. */
+function drawGauge(ftp: number) {
+  const at = (degrees: number, r: number) => { const a = degrees * Math.PI / 180; return `${(100 + r * Math.sin(a)).toFixed(2)} ${(100 - r * Math.cos(a)).toFixed(2)}`; };
+  $('zones').replaceChildren(...ZONES.map(({ name, end, color }, i) => {
+    const start = i ? ZONES[i - 1]!.end : 0, a = gaugeAngle(start), b = gaugeAngle(end), first = Math.ceil(start * ftp);
+    const zone = svg('g', {}), title = svg('title', {}), [x, y] = at((a + b) / 2, 73).split(' ');
+    const label = svg('text', { x: x!, y: y!, dy: '.35em' });
+    title.textContent = `Zone ${i + 1}, ${name}: ${end === Infinity ? `from ${first} W` : `${first}–${Math.ceil(end * ftp) - 1} W`}`;
+    label.textContent = String(i + 1);
+    zone.append(title, svg('path', { d: `M${at(a + .7, 90)} A90 90 0 0 1 ${at(b - .7, 90)}`, stroke: color }), label);
+    return zone;
+  }));
+}
+function renderGauge(watts: number | null, ftp: number) {
+  const f = (watts ?? 0) / ftp, index = watts === null ? -1 : zoneIndex(f);
+  $('power').textContent = String(watts ?? '–');
+  $('zone').textContent = index < 0 ? '' : `Zone ${index + 1}`;
+  $('zoneName').textContent = ZONES[index]?.name ?? '';
+  $('needle').style.transform = `rotate(${gaugeAngle(f)}deg)`;
+  [...$('zones').children].forEach((zone, i) => zone.classList.toggle('active', i === index));
 }
 
 function drawRoute(el: SVGSVGElement, route: Route) {
@@ -386,6 +408,7 @@ $('start').onclick = () => {
   $('easier').textContent = route ? 'Easier gear' : '−5%';
   $('harder').textContent = route ? 'Harder gear' : '+5%';
   $('library').hidden = true; $('ride').hidden = false; input('ftp').disabled = true;
+  drawGauge(settings.ftp);
   $('speedBox').hidden = !route;
   $('mapBox').hidden = !route?.path;
   if (route?.path) { mapIn('map').show(route.path); mapIn('map').showAll(); }
@@ -458,7 +481,7 @@ function renderRide(ride: Ride, power: number | null, cadence: number | null) {
   const { engine, recent } = ride;
   if (power === null) recent.length = 0; else recent.push(power);
   if (recent.length > 12) recent.shift(); // 3 s average
-  $('power').textContent = String(recent.length ? Math.round(recent.reduce((a, b) => a + b) / recent.length) : '–');
+  renderGauge(recent.length ? Math.round(recent.reduce((a, b) => a + b) / recent.length) : null, ride.ftp);
   $('cadence').textContent = String(cadence === null ? '–' : Math.round(cadence));
   $('heartBox').hidden = heart.status === 'off' || heart.status === 'waiting';
   $('bpm').textContent = String(heart.heart ?? '–');
