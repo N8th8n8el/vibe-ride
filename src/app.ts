@@ -7,14 +7,15 @@ import { averages, burned, History, intervals, isDue, rideFile, type Account, ty
 import { Trainer, PowerSensor, Shifter, HeartSensor, simulated } from './devices.ts';
 import { altitudeAt, ascent, buildRoute, COG, GEARS, parseGPX, routeLength, RouteRide, powerBySlope, rideTime, slopeAt, timeLeft, trainerSlope, WHEEL, type Point, type Route } from './route.ts';
 import { LIBRARY } from './library.ts';
-import { HOUR_WORKOUTS } from './workouts.ts';
+import { HOUR_WORKOUTS, RAMP_TEST } from './workouts.ts';
+import { addDays, buildPlan, isDone, kindOfSession, nextSession, rampResult, sessionKey, type Hold, type Plan, type PlanSettings, type Session, type Week } from './plan.ts';
 import { addElevation, planRoute } from './routing.ts';
 import './style.css';
 
-/** A workout, or a route when `route` is set. */
-interface Workout { id: string; name: string; text: string; route?: Route; via?: string }
+/** A workout, or a route when `route` is set. Those of the training plan have a session, and are not saved. */
+interface Workout { id: string; name: string; text: string; route?: Route; via?: string; test?: true; session?: Session; plan?: Planned }
 interface Ride {
-  name: string; ftp: number;
+  name: string; ftp: number; session?: string; test?: true; hold?: Hold;
   engine: Engine | RouteRide; match: PowerMatch; paused: boolean;
   last: number; sent: number | null; sentAt: number; recordedAt: number;
   samples: Sample[]; trace: [number, number][]; heartTrace: [number, number | null][]; recent: number[];
@@ -59,9 +60,9 @@ if (!load('hasQuickTest', false)) { // added once, so deleting it sticks
   if (saveWorkouts()) save('hasQuickTest', true);
 }
 const includedWorkouts = load<string[]>('includedWorkouts', []); // each is added once, so deleting it sticks
-const newWorkouts = HOUR_WORKOUTS.filter(w => !includedWorkouts.includes(w.id));
+const newWorkouts: { id: string; name: string; text: string; test?: true }[] = [RAMP_TEST, ...HOUR_WORKOUTS].filter(w => !includedWorkouts.includes(w.id));
 if (newWorkouts.length) {
-  workouts.push(...newWorkouts.map(({ name, text }) => ({ id: newId(), name, text })));
+  workouts.push(...newWorkouts.map(w => ({ ...w, id: newId() })));
   if (saveWorkouts()) save('includedWorkouts', [...includedWorkouts, ...newWorkouts.map(w => w.id)]);
 }
 let current: Workout | undefined;
@@ -104,9 +105,10 @@ function drawWorkout(el: SVGSVGElement, steps: Step[], ftp: number) {
   return y;
 }
 
-/** Draws the power zones as the dial of a speedometer. */
-function drawGauge(ftp: number) {
+/** Draws the power zones as the dial of a speedometer, with an arc for the power to hold. */
+function drawGauge(ftp: number, hold?: Hold) {
   const at = (degrees: number, r: number) => { const a = degrees * Math.PI / 180; return `${(100 + r * Math.sin(a)).toFixed(2)} ${(100 - r * Math.cos(a)).toFixed(2)}`; };
+  document.getElementById('holdArc')?.remove();
   $('zones').replaceChildren(...ZONES.map(({ name, end, color }, i) => {
     const start = i ? ZONES[i - 1]!.end : 0, a = gaugeAngle(start), b = gaugeAngle(end), first = Math.ceil(start * ftp);
     const zone = svg('g', {}), title = svg('title', {}), [x, y] = at((a + b) / 2, 73).split(' ');
@@ -116,6 +118,7 @@ function drawGauge(ftp: number) {
     zone.append(title, svg('path', { d: `M${at(a + .7, 90)} A90 90 0 0 1 ${at(b - .7, 90)}`, stroke: color }), label);
     return zone;
   }));
+  if (hold) $('zones').after(svg('path', { id: 'holdArc', d: `M${at(gaugeAngle(hold.low), 81)} A81 81 0 0 1 ${at(gaugeAngle(hold.high), 81)}` }));
 }
 function renderGauge(watts: number | null, ftp: number) {
   const f = (watts ?? 0) / ftp, index = watts === null ? -1 : zoneIndex(f);
@@ -225,19 +228,20 @@ if (!simulate && canResume) navigator.bluetooth.getDevices().then(devices => {
 }).catch(() => {}); // connecting by hand still works
 
 // ---------- Library and editor ----------
-type View = Kind | 'history';
+type View = Kind | 'plan' | 'history';
 const HELP: Record<Kind, string> = {
   workout: 'The trainer sets the power. The Zwift Click or ↑ ↓ change it by 5%.',
   route: 'The trainer follows the slope. You shift gears with the Zwift Click or ↑ ↓.',
 };
-const kindOf = (w: Workout): Kind => w.route ? 'route' : 'workout';
+const kindOf = (w: Workout): Kind => w.route || w.session?.route ? 'route' : 'workout';
 function badge(id: string, kind: Kind) { $(id).dataset.kind = kind; $(id).textContent = kind === 'route' ? 'Route' : 'Workout'; }
 let view: View = 'route';
 let rides: Summary[] = [], opened: RideFile | undefined;
 
 function renderList() {
   for (const b of document.querySelectorAll<HTMLElement>('#tabs button')) b.setAttribute('aria-pressed', String(b.dataset.view === view));
-  $('new').hidden = view !== 'workout'; $('plan').hidden = view !== 'route'; $('create').hidden = view === 'history'; $('intervals').hidden = simulate || view !== 'history';
+  $('new').hidden = view !== 'workout'; $('plan').hidden = view !== 'route'; $('create').hidden = view === 'history' || view === 'plan'; $('intervals').hidden = simulate || view !== 'history';
+  $('newPlan').hidden = view !== 'plan';
   $('import').textContent = view === 'route' ? 'Import .gpx' : 'Import .zwo';
   input('file').accept = view === 'route' ? '.gpx' : '.zwo';
   const item = (name: string, details: string, isCurrent: boolean, open: () => void) => {
@@ -249,7 +253,7 @@ function renderList() {
     li.append(b);
     return li;
   };
-  const items = view === 'history'
+  const items = view === 'plan' ? plans.map(p => planItem(p, item)) : view === 'history'
     ? rides.map(r => item(r.name, `${r.kind === 'route' ? 'Route' : 'Workout'} · ${date(r.start, { day: 'numeric', month: 'short', year: 'numeric' })}\n${time(r.seconds)} · ${r.distance === undefined ? '' : `${km(r.distance)} · `}${r.power} W`,
       r.id === opened?.id, () => openRide(r.id)))
     : workouts.filter(w => kindOf(w) === view).map(w => {
@@ -257,15 +261,18 @@ function renderList() {
       return item(w.name, w.route ? [km(routeLength(w.route)), `${Math.round(ascent(w.route))} m up`, routeTime(w.route)].filter(Boolean).join(', ') : steps ? time(totalDuration(steps)) : 'Has an error', w === current, () => select(w));
     });
   $('list').replaceChildren(...items);
-  $('empty').textContent = items.length ? '' : view === 'history' ? 'No rides yet. They appear here when you finish one.' : `No ${view}s yet.`;
+  $('empty').textContent = items.length ? '' : view === 'history' ? 'No rides yet. They appear here when you finish one.'
+    : view === 'plan' ? 'No plans yet. A plan raises your FTP with workouts and routes, and fits around a trip.' : `No ${view}s yet.`;
   $('empty').hidden = !!items.length;
+  renderCalendar();
 }
 const date = (iso: string, options: Intl.DateTimeFormatOptions) => new Date(iso).toLocaleString('en-GB', options);
 
-const lastOpen: Partial<Record<Kind, Workout>> = {};
+const lastOpen: Partial<Record<View, Workout>> = {};
 function show(next: View) {
   if (next === 'history') { openHistory(); return; }
   view = next;
+  if (next === 'plan') { select(undefined); loadPlans(); return; } // the files may have changed
   const last = lastOpen[next];
   select(last && workouts.includes(last) ? last : workouts.find(w => kindOf(w) === next));
 }
@@ -274,12 +281,27 @@ for (const b of document.querySelectorAll<HTMLElement>('#tabs button')) b.onclic
 function renderEditor() {
   $('editor').hidden = !current || view === 'history';
   if (!current) return;
-  const { route } = current;
-  badge('kind', kindOf(current)); $('kindHelp').textContent = HELP[kindOf(current)];
+  const { route, session } = current;
+  renderSession(current);
+  const outdoors = !!session?.outdoors, bare = outdoors && !session.route; // a ride outdoors may have a route to look at
+  $('start').hidden = outdoors; $('preview').style.display = bare ? 'none' : '';
+  document.querySelector<HTMLElement>('#routeOptions .row')!.hidden = outdoors;
+  input('name').readOnly = $<HTMLTextAreaElement>('text').readOnly = !!session; $('delete').hidden = !!session;
+  badge('kind', kindOf(current)); $('kindHelp').textContent = current.test ? 'The trainer sets the power, one minute harder each time. Press → when you can’t go on.' : HELP[kindOf(current)];
+  if (outdoors) { $('kind').dataset.kind = 'route'; $('kind').textContent = 'Outdoors'; $('kindHelp').textContent = ''; }
   $('start').textContent = `Start ${kindOf(current)}`;
   $('routeOptions').hidden = !route;
   $('previewMap').hidden = !route?.path; $('noMap').hidden = !!route?.path;
-  $('text').hidden = $('error').hidden = document.querySelector<HTMLElement>('.help')!.hidden = !!route;
+  $('text').hidden = $('error').hidden = document.querySelector<HTMLElement>('.help')!.hidden = kindOf(current) === 'route';
+  if (session) document.querySelector<HTMLElement>('.help')!.hidden = true;
+  if (bare) {
+    $('text').hidden = $('error').hidden = $('previewMap').hidden = $('routeOptions').hidden = true; $('summary').textContent = '';
+    return;
+  }
+  if (session?.route && !route) { // still loading
+    graph('preview').replaceChildren(); $('noMap').hidden = true; $('summary').textContent = $('via').textContent = ''; button('start').disabled = true;
+    return;
+  }
   button('start').disabled = trainer.status !== 'on';
   $('start').title = trainer.status === 'on' ? '' : 'Connect the trainer first';
   if (route) {
@@ -306,7 +328,7 @@ function renderEditor() {
 function select(w: Workout | undefined) {
   if (w !== current) input('startAt').value = '0';
   current = w;
-  if (w) lastOpen[view = kindOf(w)] = w;
+  if (w) lastOpen[view = w.session ? 'plan' : kindOf(w)] = w;
   $('detail').hidden = true;
   input('name').value = w?.name ?? '';
   $<HTMLTextAreaElement>('text').value = w?.text ?? '';
@@ -317,11 +339,11 @@ function add(name: string, text: string, extra: Partial<Workout> = {}) {
   workouts.push(w); saveWorkouts(); select(w);
 }
 
-$('name').oninput = () => { if (!current) return; current.name = input('name').value; saveWorkouts(); renderList(); };
-$('text').oninput = () => { if (!current) return; current.text = $<HTMLTextAreaElement>('text').value; saveWorkouts(); renderList(); renderEditor(); };
+$('name').oninput = () => { if (!current || current.session) return; current.name = input('name').value; saveWorkouts(); renderList(); };
+$('text').oninput = () => { if (!current || current.session) return; current.text = $<HTMLTextAreaElement>('text').value; saveWorkouts(); renderList(); renderEditor(); };
 $('new').onclick = () => { add('New workout', '10m 50-75%\n20m 85%\n5m 60-40%\n'); input('name').select(); };
 $('delete').onclick = () => {
-  if (!current || !confirm(`Delete “${current.name}”?`)) return;
+  if (!current || current.session || !confirm(`Delete “${current.name}”?`)) return;
   const kind = kindOf(current);
   workouts = workouts.filter(w => w !== current);
   saveWorkouts(); show(kind);
@@ -343,11 +365,12 @@ $('file').onchange = async () => {
   input('file').value = '';
 };
 input('ftp').value = String(settings.ftp);
-$('ftp').onchange = () => {
-  settings.ftp = Math.min(Math.max(Math.round(+input('ftp').value) || 207, 50), 600);
+$('ftp').onchange = () => setFTP(+input('ftp').value);
+function setFTP(watts: number) {
+  settings.ftp = Math.min(Math.max(Math.round(watts) || 207, 50), 600);
   input('ftp').value = String(settings.ftp);
   save('settings', settings); renderList(); renderEditor();
-};
+}
 $('startAt').oninput = renderEditor;
 for (const [id, key] of [['mass', 'mass'], ['ring', 'ring']] as const) {
   const el = input(id);
@@ -378,6 +401,224 @@ $('planForm').onsubmit = async e => {
 input('match').checked = settings.match;
 $('match').onchange = () => { settings.match = input('match').checked; save('settings', settings); };
 
+// ---------- Training plans ----------
+interface Planned { plan: Plan; weeks: Week[] }
+let plans: Planned[] = [], chosen: Planned | undefined;
+const unfolded = new Set<string>(); // parts of the tree, by plan or by plan and week
+const today = () => new Date().toLocaleDateString('sv'); // as YYYY-MM-DD
+const riddenFor = ({ plan }: Planned, s: Session) => rides.some(r => r.session === sessionKey(plan, s) && isDone(s, r.seconds));
+const sessionDone = (p: Planned, s: Session) => p.plan.done.includes(s.id) || riddenFor(p, s);
+const day = (iso: string, options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }) => date(iso, { ...options, timeZone: 'UTC' });
+const LONG_DAY: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' };
+const range = ({ low, high }: Hold, ftp: number) => `${Math.round(low * ftp)}–${Math.round(high * ftp)}`;
+const length = (s: Session) => s.outdoors ? 'outdoors' : `${s.test ? 'about ' : ''}${s.minutes} min`;
+const routeFor = ({ plan }: Planned, s: Session) => LIBRARY.find(r => r.id === (plan.routes[s.id] ?? s.route));
+const weekKey = ({ plan }: Planned, week: Week) => `${plan.id}/${week.start}`;
+const thisWeek = ({ weeks }: Planned) => weeks.find(w => today() <= addDays(w.start, 6)) ?? weeks.at(-1)!;
+
+let saving = Promise.resolve(); // one change after the other
+function sendPlan(id: string, init: RequestInit) {
+  saving = saving.then(async () => {
+    const r = await fetch(`/api/plans/${id}`, init);
+    if (!r.ok) throw new Error();
+  }).catch(() => notice('The plan could not be saved. Is the server running?'));
+  return saving;
+}
+const savePlan = (plan: Plan) => sendPlan(plan.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(plan) });
+async function loadPlans() {
+  await saving;
+  try {
+    const r = await fetch('/api/plans');
+    if (!r.ok) throw new Error();
+    plans = (await r.json() as Plan[]).flatMap(plan => { try { return [{ plan, weeks: buildPlan(plan) }]; } catch { return []; } }) // skips files with mistakes
+      .sort((a, b) => a.plan.start.localeCompare(b.plan.start) || a.plan.name.localeCompare(b.plan.name));
+  } catch { if (view === 'plan') notice('The plans could not be loaded. Is the server running?'); return; }
+  const last = chosen?.plan.id ?? load('lastPlan', '');
+  choose(plans.find(p => p.plan.id === last) ?? plans[0]);
+  if (current?.plan) current.plan = plans.find(p => p.plan.id === current!.plan!.plan.id) ?? current.plan;
+  if (view === 'plan') renderList();
+}
+function choose(p: Planned | undefined) {
+  if (p && p.plan.id !== chosen?.plan.id) {
+    unfolded.add(p.plan.id).add(weekKey(p, thisWeek(p)));
+    save('lastPlan', p.plan.id);
+  }
+  chosen = p;
+}
+
+const files = new Map<string, Promise<{ name: string; route: Route }>>();
+/** One of the routes that come with the app. */
+function included(id: string) {
+  let file = files.get(id);
+  if (!file) {
+    files.set(id, file = (async () => {
+      const r = await fetch(`routes/${id}.gpx`);
+      if (!r.ok) throw new Error(`${id} is missing`);
+      const { name, points } = parseGPX(await r.text());
+      return { name, route: buildRoute(points) };
+    })());
+    file.catch(() => files.delete(id)); // tried again next time
+  }
+  return file;
+}
+
+type Item = (name: string, details: string, isCurrent: boolean, open: () => void) => HTMLLIElement;
+/** A plan in the tree, with its weeks and their rides. */
+function planItem(p: Planned, item: Item): HTMLLIElement {
+  const { plan, weeks } = p, all = weeks.flatMap(w => w.sessions), count = (list: Session[]) => `${list.filter(s => sessionDone(p, s)).length} of ${list.length} done`;
+  const branch = (key: string, li: HTMLLIElement, children: () => HTMLLIElement[]) => {
+    const open = unfolded.has(key);
+    li.classList.add('branch');
+    li.firstElementChild!.setAttribute('aria-expanded', String(open));
+    if (open) { const ul = document.createElement('ul'); ul.append(...children()); li.append(ul); }
+    return li;
+  };
+  const toggle = (key: string) => { if (!unfolded.delete(key)) unfolded.add(key); renderList(); };
+  const shown = plan.id === chosen?.plan.id && !current;
+  return branch(plan.id, item(plan.name, `${day(plan.start)} – ${day(all.at(-1)!.date)} · ${count(all)}`, shown, () => {
+    notice('');
+    if (shown) return toggle(plan.id); // a second click closes it
+    choose(p); unfolded.add(plan.id); select(undefined);
+  }), () => weeks.map(week => {
+    const key = weekKey(p, week);
+    return branch(key, item(week.title, `${day(week.start)} – ${day(addDays(week.start, 6))}${week.sessions.length ? ` · ${count(week.sessions)}` : ''}`, false, () => toggle(key)),
+      () => week.sessions.map(s => {
+        const li = item(s.name, `${s.date === today() ? 'Today' : day(s.date, LONG_DAY)} · ${length(s)}`, s.id === current?.session?.id && current.plan?.plan.id === plan.id, () => { notice(''); openSession(p, s); });
+        li.classList.toggle('done', sessionDone(p, s)); li.classList.toggle('past', s.date < today());
+        return li;
+      }));
+  }));
+}
+
+function renderCalendar() {
+  $('calendar').hidden = view !== 'plan' || !!current || !chosen;
+  if ($('calendar').hidden) return;
+  const p = chosen!, { plan, weeks } = p, { trip } = plan, now = today(), all = weeks.flatMap(w => w.sessions);
+  const make = (tag: string, className: string, text = '') => { const e = document.createElement(tag); e.className = className; e.textContent = text; return e; };
+  $('planName').textContent = plan.name;
+  $('planInfo').textContent = `${day(plan.start)} – ${day(all.at(-1)!.date, { day: 'numeric', month: 'short', year: 'numeric' })} · ${all.filter(s => sessionDone(p, s)).length} of ${all.length} rides done`;
+  const next = nextSession(weeks, now, s => sessionDone(p, s));
+  $('nextRide').hidden = !next;
+  if (next) { $('nextRide').textContent = `Next: ${next.name}, ${next.date === now ? 'today' : day(next.date, LONG_DAY)}`; $('nextRide').onclick = () => openSession(p, next); }
+  const names = make('div', 'days');
+  names.append(...['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => make('span', '', d)));
+  $('weeks').replaceChildren(names, ...weeks.map((week, i) => {
+    const row = make('section', 'week'), head = make('h2', '', week.title), grid = make('div', 'days');
+    if (week.title !== weeks[i - 1]?.title) { head.append(make('small', '', week.note)); row.append(head); } // a long trip needs its title once
+    for (let d = 0; d < 7; d++) {
+      const iso = addDays(week.start, d), cell = make('div', 'day'), sessions = week.sessions.filter(s => s.date === iso);
+      const label = make('time', '', day(iso, { day: 'numeric' }));
+      label.append(make('span', d === 0 && i === 0 || iso.endsWith('-01') ? '' : 'month', ` ${day(iso, { month: 'short' })}`)); // always shown in the list on a phone
+      cell.append(label);
+      cell.classList.toggle('today', iso === now); cell.classList.toggle('away', !!trip && iso >= trip.from && iso <= trip.to); cell.classList.toggle('empty', !sessions.length);
+      for (const s of sessions) {
+        const b = make('button', 'session', s.name), done = sessionDone(p, s), route = routeFor(p, s);
+        b.dataset.kind = kindOfSession(s);
+        b.classList.toggle('done', done); b.classList.toggle('past', !done && iso < now);
+        b.append(make('small', '', length(s)));
+        b.title = `${day(iso, LONG_DAY)}: ${s.name}${route ? `, ${route.name}` : ''}${done ? ', done' : ''}`;
+        b.onclick = () => { notice(''); openSession(p, s); };
+        cell.append(b);
+      }
+      grid.append(cell);
+    }
+    row.append(grid);
+    return row;
+  }));
+}
+function openSession(p: Planned, session: Session) {
+  const from = routeFor(p, session), week = p.weeks.find(w => w.sessions.includes(session));
+  choose(p); unfolded.add(p.plan.id);
+  if (week) unfolded.add(weekKey(p, week));
+  const w: Workout = { id: session.id, name: from ? `${session.name}: ${from.name}` : session.name, text: session.text ?? '', via: from?.via, test: session.test, session, plan: p };
+  select(w);
+  $('list').querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest' });
+  if (from) included(from.id).then(({ route }) => { w.route = route; if (current === w) renderEditor(); })
+    .catch(() => { if (current === w) notice('The route could not be loaded. Is the server running?'); });
+}
+function renderSession({ session, plan: p }: Workout) {
+  $('session').hidden = $('toCalendar').hidden = !session;
+  if (!session || !p) return;
+  const { hold, outdoors } = session;
+  $('why').textContent = `${day(session.date, { weekday: 'long', day: 'numeric', month: 'long' })}. ${!hold ? '' : outdoors ? `Aim for ${range(hold, settings.ftp)} W uphill. ` : `Hold ${range(hold, settings.ftp)} W for ${hold.minutes} minutes. You don’t have to finish the route. `}${session.why}`;
+  $('swapLabel').hidden = !session.route;
+  const swap = $<HTMLSelectElement>('swap');
+  swap.replaceChildren(...LIBRARY.filter(r => r.terrain === session.terrain).map(r => new Option(r.name, r.id)));
+  swap.value = routeFor(p, session)?.id ?? '';
+  input('done').checked = sessionDone(p, session); input('done').disabled = riddenFor(p, session);
+}
+$('toCalendar').onclick = () => { notice(''); select(undefined); };
+$('swap').onchange = () => {
+  const { session, plan: p } = current ?? {};
+  if (!session || !p) return;
+  p.plan.routes[session.id] = $<HTMLSelectElement>('swap').value;
+  savePlan(p.plan); openSession(p, session);
+};
+$('done').onchange = () => {
+  const { session, plan: p } = current ?? {};
+  if (!session || !p) return;
+  p.plan.done = p.plan.done.filter(d => d !== session.id);
+  if (input('done').checked) p.plan.done.push(session.id);
+  savePlan(p.plan); renderList();
+};
+
+const schedule = $<HTMLDialogElement>('schedule');
+let editing: Plan | undefined, resting = new Set<string>(); // days of the trip without a ride
+function editPlan(plan?: Plan) {
+  editing = plan;
+  const trip = plan?.trip;
+  resting = new Set(trip?.days ? tripDates(trip.from, trip.to).filter(d => !trip.days!.includes(d)) : []);
+  $('scheduleTitle').textContent = plan ? 'Change plan' : 'New plan';
+  input('planTitle').value = plan?.name ?? `FTP plan${plans.length ? ` ${plans.length + 1}` : ''}`;
+  input('planStart').value = plan?.start ?? today();
+  $<HTMLSelectElement>('planRides').value = String(plan?.rides ?? 4);
+  input('tripName').value = trip?.name ?? ''; input('tripFrom').value = trip?.from ?? ''; input('tripTo').value = trip?.to ?? '';
+  $('scheduleError').textContent = ''; $('planRemove').hidden = !plan;
+  renderTripDays();
+  schedule.showModal();
+}
+/** Every day of a trip, if it lasts two months at most. */
+function tripDates(from: string, to: string) {
+  const dates: string[] = [];
+  for (let d = from; from && d <= to && dates.length < 62; d = addDays(d, 1)) dates.push(d);
+  return dates;
+}
+function renderTripDays() {
+  const dates = tripDates(input('tripFrom').value, input('tripTo').value);
+  $('tripDays').hidden = !dates.length;
+  $('tripDays').querySelector('div')!.replaceChildren(...dates.map(d => {
+    const label = document.createElement('label'), box = document.createElement('input');
+    box.type = 'checkbox'; box.checked = !resting.has(d);
+    box.onchange = () => { if (box.checked) resting.delete(d); else resting.add(d); };
+    label.append(box, ` ${day(d, LONG_DAY)}`);
+    return label;
+  }));
+}
+$('tripFrom').onchange = $('tripTo').onchange = renderTripDays;
+$('newPlan').onclick = () => editPlan();
+$('changePlan').onclick = () => editPlan(chosen?.plan);
+$('scheduleCancel').onclick = () => schedule.close();
+$('planRemove').onclick = async () => {
+  if (!editing || !confirm(`Delete the plan “${editing.name}”? Your rides stay in the history.`)) return;
+  const { id } = editing;
+  schedule.close(); chosen = undefined; select(undefined);
+  await sendPlan(id, { method: 'DELETE' });
+  await loadPlans(); renderList();
+};
+$('scheduleForm').onsubmit = async e => {
+  e.preventDefault();
+  const start = input('planStart').value, name = input('tripName').value.trim(), from = input('tripFrom').value, to = input('tripTo').value || from;
+  const problem = !name && !from && !to ? '' : !from ? 'Enter the first day of the trip, or leave all of it empty.' : to < from ? 'The trip ends before it starts.' : from <= start ? 'The trip has to start after the plan.' : '';
+  $('scheduleError').textContent = problem;
+  if (problem) return;
+  const plan: Plan = { id: editing?.id ?? newId(), name: input('planTitle').value.trim() || 'FTP plan', start, rides: +$<HTMLSelectElement>('planRides').value as PlanSettings['rides'],
+    ...(from && { trip: { name, from, to, days: tripDates(from, to).filter(d => !resting.has(d)) } }), done: editing?.done ?? [], routes: editing?.routes ?? {} };
+  schedule.close(); notice('');
+  await savePlan(plan);
+  choose({ plan, weeks: buildPlan(plan) }); // found again by its id
+  await loadPlans(); select(undefined);
+};
+
 // ---------- Ride ----------
 let ride: Ride | null = null, wakeLock: WakeLockSentinel | null | undefined = null;
 
@@ -389,10 +630,10 @@ document.addEventListener('visibilitychange', () => { if (ride && !document.hidd
 
 $('start').onclick = () => {
   if (!current) return;
-  const { route } = current;
+  const { route, session } = current;
   const steps = route ? [] : parseWorkout(current.text);
   ride = {
-    name: current.name || 'Untitled', ftp: settings.ftp,
+    name: current.name || 'Untitled', ftp: settings.ftp, hold: session?.hold, test: current.test, session: session && current.plan && sessionKey(current.plan.plan, session),
     engine: route ? new RouteRide(route, settings.mass, (+input('startAt').value || 0) * 1000) : new Engine(steps, settings.ftp), match: new PowerMatch(), paused: false,
     last: performance.now(), sent: null, sentAt: 0, samples: [], trace: [], heartTrace: [], recent: [], recordedAt: 0, startAt: 0, left: null,
     y: route ? (drawRoute(graph('graph'), route), () => 0) : drawWorkout(graph('graph'), steps, settings.ftp),
@@ -404,11 +645,12 @@ $('start').onclick = () => {
   $('powerChart').hidden = $('heartChart').hidden = true; $('axis').replaceChildren();
   $('heartTitle').textContent = route ? 'Heart rate since the start, bpm' : 'Heart rate, bpm';
   $('rideName').textContent = current.name; badge('nowKind', kindOf(current));
-  $('back').hidden = $('skip').hidden = !!route;
+  $('back').hidden = !!route || !!current.test; $('skip').hidden = !!route; $('holdBox').hidden = !session?.hold;
+  $('skip').textContent = current.test ? 'I’m done, cool down' : 'Skip block';
   $('easier').textContent = route ? 'Easier gear' : '−5%';
   $('harder').textContent = route ? 'Harder gear' : '+5%';
   $('library').hidden = true; $('ride').hidden = false; input('ftp').disabled = true;
-  drawGauge(settings.ftp);
+  drawGauge(settings.ftp, session?.hold);
   $('speedBox').hidden = !route;
   $('mapBox').hidden = !route?.path;
   if (route?.path) { mapIn('map').show(route.path); mapIn('map').showAll(); }
@@ -498,8 +740,10 @@ function renderRide(ride: Ride, power: number | null, cadence: number | null) {
     $('speed').textContent = (ride.paused ? 0 : engine.speed * 3.6).toFixed(1);
     mean('speedMean', seconds ? ((engine.distance - ride.startAt) / seconds * 3.6).toFixed(1) : null);
     const left = engine.length - engine.distance, ahead = Math.min(500, left);
-    $('next').textContent = ride.paused ? 'Paused' : ahead < 100 ? 'Almost there'
-      : `Next ${Math.round(ahead)} m average ${percent(slopeAt(engine.route, engine.distance + ahead / 2, ahead))}%`;
+    if (ride.hold) renderHold(ride, ride.hold);
+    const planned = ride.hold ? ride.hold.minutes * 60 - seconds : 0;
+    $('next').textContent = ride.paused ? 'Paused' : (ride.hold ? planned > 0 ? `${time(planned)} of your plan to go · ` : 'Planned time done, so end the ride whenever you like · ' : '') + (ahead < 100 ? 'Almost there'
+      : `Next ${Math.round(ahead)} m average ${percent(slopeAt(engine.route, engine.distance + ahead / 2, ahead))}%`);
     const climbed = Math.round(ascent(engine.route, ride.startAt, engine.distance)), climb = Math.round(ascent(engine.route, ride.startAt));
     $('clock').textContent = [`${km(engine.distance)} of ${km(engine.length)}`, `${Math.round(engine.altitude)} m altitude`, `${climbed} m climbed, ${climb - climbed} m to go`,
       `${time(seconds)} ridden${ride.left === null ? '' : `, ${roughly(ride.left)} to go`}`].join(' · ');
@@ -521,6 +765,14 @@ function renderRide(ride: Ride, power: number | null, cadence: number | null) {
   ride.now.setAttribute('x1', String(engine.elapsed)); ride.now.setAttribute('x2', String(engine.elapsed));
 }
 
+/** Compares the last half minute with the power to hold, so that single surges don't matter. */
+function renderHold({ samples, ftp }: Ride, hold: Hold) {
+  const power = averages(samples.slice(-30)).power, f = (power ?? 0) / ftp, state = samples.length < 30 ? '' : f > hold.high ? 'Ease off' : f < hold.low ? 'Push a little' : 'Good';
+  $('hold').textContent = range(hold, ftp);
+  $('holdBox').dataset.state = state === 'Good' ? 'good' : state && 'off';
+  $('holdHelp').textContent = state;
+}
+
 /** Workouts share the time axis of the blocks above, which already show the power. Routes show the time ridden, as minutes would vanish on a distance axis. */
 function renderLive({ engine, heartTrace, samples }: Ride) {
   const route = engine instanceof RouteRide, width = route ? Math.max(300, samples.length) : engine.duration;
@@ -540,7 +792,7 @@ function drawLive(id: string, trace: [number, number | null][], width: number, f
 
 /** A copy in the browser, in case the page or the computer stops halfway. */
 function keep(r: Ride) {
-  const file = rideFile(r.name, r.ftp, r.samples);
+  const file = rideFile(r.name, r.ftp, r.samples, { ...(r.session && { session: r.session }), ...(r.test && { test: r.test }) });
   if (!past.keep(file)) notice('This browser could not keep a copy of the ride. It will still be saved at the end.');
   return file;
 }
@@ -570,6 +822,7 @@ async function refreshHistory() {
   rides = found;
   if (error) notice(error);
   if (view === 'history') renderList();
+  if (view === 'plan' && !ride) { renderList(); if (current) renderSession(current); }
 }
 async function openHistory() {
   view = 'history';
@@ -616,6 +869,7 @@ function openFile(r: RideFile) {
     div.append(dt, dd);
     return div;
   }));
+  renderResult(r);
   renderUpload();
   const window = powerWindow(r.seconds), watts = new Map(smooth(r.samples.map(s => s.power), window).map((w, i) => [r.samples[i], w]));
   drawCharts($('charts'), r.samples, [
@@ -624,6 +878,16 @@ function openFile(r: RideFile) {
     { label: 'Heart rate', unit: 'bpm', color: '#cf3d3d', value: s => s.heart || null },
   ], time);
   renderList();
+}
+function renderResult(r: RideFile) {
+  const result = r.test ? rampResult(r.samples) : null;
+  $('result').hidden = !result;
+  if (!result) return;
+  const { best, ftp } = result, change = ftp - r.ftp, valid = ftp >= 50 && ftp <= 600;
+  $('resultText').textContent = `Your FTP from this test: ${ftp} W. That is 75% of your best minute, ${best} W${change ? `, and ${Math.abs(change)} W ${change > 0 ? 'more' : 'less'} than you had set` : ''}.`;
+  $('useFTP').hidden = !valid || ftp === settings.ftp;
+  $('useFTP').textContent = `Use ${ftp} W as FTP`;
+  $('useFTP').onclick = () => { setFTP(ftp); renderResult(r); };
 }
 $('deleteRide').onclick = async () => {
   if (!opened || !confirm(`Delete “${opened.name}” from ${date(opened.start, { dateStyle: 'long', timeStyle: 'short' })}? This cannot be undone.${opened.intervals ? ' The copy on Intervals.icu stays.' : ''}`)) return;
@@ -736,7 +1000,10 @@ const act = (f: (ride: Ride) => void) => () => { if (ride) { f(ride); if (ride.e
 const shift = (r: Ride, by: number) => { if (r.engine instanceof RouteRide) { r.engine.shift(by); r.sentAt = 0; } };
 const controls = {
   pause: act(ride => { notice(''); setPaused(!ride.paused); }),
-  skip: act(ride => { if (ride.engine instanceof Engine) ride.engine.skip(); else shift(ride, 1); }),
+  skip: act(ride => {
+    if (ride.engine instanceof Engine && ride.test) ride.engine.skipToLast();
+    else if (ride.engine instanceof Engine) ride.engine.skip(); else shift(ride, 1);
+  }),
   back: act(ride => {
     const { engine } = ride;
     if (engine instanceof RouteRide) return shift(ride, -1);
@@ -756,7 +1023,8 @@ addEventListener('keydown', e => {
 addEventListener('beforeunload', e => { if (ride) { if (ride.samples.length) keep(ride); e.preventDefault(); } });
 
 new Worker(new URL('./ticker.ts', import.meta.url), { type: 'module' }).onmessage = () => { rest(); tick(); };
-show('route');
+await loadPlans();
+if (chosen) { show('plan'); refreshHistory(); } else show('route'); // the history shows what is done
 
 for (const key of simulate ? ['lastSimulatedRide'] : ['lastRide']) { // from before there was a history
   const samples = load<Sample[]>(key, []);
@@ -770,29 +1038,25 @@ if (!simulate) (async () => {
   if (account.connected) await syncAll();
 })().catch(e => { if (account.connected && !ride) notice(`Not all rides are on Intervals.icu yet: ${e.message}`); });
 
-const included = load<string[]>('includedRoutes', []); // each is added once, so deleting it sticks
+const added = load<string[]>('includedRoutes', []); // each is added once, so deleting it sticks
 const withoutPath = (via: string) => workouts.filter(w => w.route && !w.route.path && w.via === via); // from before the map showed streets
-const missing = LIBRARY.filter(r => !included.includes(r.id) || withoutPath(r.via).length);
+const missing = LIBRARY.filter(r => !added.includes(r.id) || withoutPath(r.via).length);
 if (missing.length) {
-  const files = await Promise.allSettled(missing.map(async ({ id }) => {
-    const r = await fetch(`routes/${id}.gpx`);
-    if (!r.ok) throw new Error(`${id} is missing`);
-    return parseGPX(await r.text());
-  }));
-  files.forEach((file, i) => {
+  const loaded = await Promise.allSettled(missing.map(({ id }) => included(id)));
+  loaded.forEach((file, i) => {
     if (file.status === 'rejected') return; // tried again next time
-    const { id, via } = missing[i], route = buildRoute(file.value.points);
+    const { id, via } = missing[i], { name, route } = file.value;
     for (const w of withoutPath(via)) w.route = route;
-    if (included.includes(id)) return;
-    included.push(id);
+    if (added.includes(id)) return;
+    added.push(id);
     if (id === 'sella-ronda' && load('hasSellaRonda', false)) { // added by an older version, with other heights
       const old = workouts.find(w => w.route && w.via?.startsWith('Corvara → Passo Gardena'));
       if (old) Object.assign(old, { route, via });
       return;
     }
-    workouts.push({ id: newId(), name: file.value.name, text: '', route, via });
+    workouts.push({ id: newId(), name, text: '', route, via });
   });
-  if (saveWorkouts()) save('includedRoutes', included);
+  if (saveWorkouts()) save('includedRoutes', added);
   if (view === 'route' && !current) show('route'); // the first visit starts without any
   else { renderList(); renderEditor(); }
 }

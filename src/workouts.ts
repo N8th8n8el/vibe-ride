@@ -14,3 +14,9 @@ export const HOUR_WORKOUTS = [
   { id: 'over-unders-3x12', name: 'Over-unders 3×12', text: `10m 50-75%\n${overUnders}\n4m 50%\n${overUnders}\n4m 50%\n${overUnders}\n6m 60-40%\n` },
   { id: 'vo2-40-20', name: 'VO2 40/20 3×10', text: `12m 50-80%\n${fast}\n5m 50%\n${fast}\n5m 50%\n${fast}\n8m 60-40%\n` },
 ];
+
+/** One-minute steps until the rider can't go on, which is usually around 130% of FTP, then a cool-down to skip to. */
+export const RAMP_TEST = {
+  id: 'ramp-test', name: 'Ramp test', test: true as const,
+  text: `# Finds your FTP. When you can't go on, press → to cool down.\n5m 45-55%\n${Array.from({ length: 26 }, (_, i) => `1m ${52 + i * 6}%`).join('\n')}\n5m 45%\n`,
+};

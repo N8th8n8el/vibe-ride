@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { rideFile } from '../src/history.ts';
 import { bin } from '../src/chart.ts';
+import { plansHandler } from '../plans-api.ts';
 import { allowed, ridesHandler } from '../rides-api.ts';
 
 const t = new Date(2026, 0, 2, 3, 4, 5).getTime();
@@ -28,6 +29,25 @@ test('bins values and keeps gaps', () => {
 test('only lets the app itself in', () => {
   assert.ok(allowed('127.0.0.1:5180')); assert.ok(allowed('localhost:5180', 'http://localhost:5180'));
   assert.ok(!allowed('evil.example:5180')); assert.ok(!allowed('127.0.0.1:5180', 'https://evil.example')); assert.ok(!allowed(undefined));
+});
+
+test('stores one file per plan', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'plans-')), handle = plansHandler(dir);
+  const server = http.createServer((q, r) => handle(q, r, () => { r.statusCode = 404; r.end(); })).listen(0, '127.0.0.1');
+  await new Promise(r => server.once('listening', r));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/plans`, plan = { name: 'FTP', start: '2030-05-05', rides: 4 };
+  const put = (id: string, body: string) => fetch(`${url}/${id}`, { method: 'PUT', body });
+  try {
+    assert.deepEqual(await (await fetch(url)).json(), []);
+    assert.equal((await put('a-1', JSON.stringify(plan))).status, 200);
+    await writeFile(join(dir, 'broken.json'), '{');
+    assert.deepEqual(await (await fetch(url)).json(), [{ done: [], routes: {}, ...plan, id: 'a-1' }]);
+    for (const body of ['{', '{}', 'null', '{"name":"x","start":"soon"}']) assert.equal((await put('b', body)).status, 400);
+    assert.equal((await put('..%2fx', JSON.stringify(plan))).status, 404);
+    assert.equal((await fetch(url, { headers: { origin: 'https://evil.example' } })).status, 403);
+    assert.equal((await fetch(`${url}/a-1`, { method: 'DELETE' })).status, 200);
+    assert.deepEqual(await (await fetch(url)).json(), []);
+  } finally { server.close(); await rm(dir, { recursive: true }); }
 });
 
 test('stores one file per ride', async () => {

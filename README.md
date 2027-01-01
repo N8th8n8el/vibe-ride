@@ -3,7 +3,8 @@
 Indoor cycling in the browser. Vibe Ride connects to a smart trainer over Bluetooth and runs structured workouts or real climbs on it.
 
 - **Workouts** are plain text, such as `5x (3m 110%, 2m 55%)`. You can also import `.zwo` files.
-- **Routes** come from `.gpx` files or a list of places. The trainer follows the slope, with virtual gears, and a zoomable OpenStreetMap shows where you are. Twelve famous ones are included, such as Alpe d'Huez, Mont Ventoux, the Stelvio and the Sella Ronda.
+- **Training plan:** about eight weeks to raise your FTP, with workouts and routes. It starts and ends with a ramp test and can be arranged around a cycling trip.
+- **Routes** come from `.gpx` files or a list of places. The trainer follows the slope, with virtual gears, and a zoomable OpenStreetMap shows where you are. Thirty are included, from flat lake loops to Alpe d'Huez, the Stelvio and five ways up the Teide.
 - **Devices:** a smart trainer, a power sensor such as power pedals, a heart rate sensor, and a Zwift Click for shifting.
 - **History** is saved on your computer. Export rides as `.fit` or `.tcx`, or upload them to [Intervals.icu](https://intervals.icu). If they also get there through Garmin Connect, turn off automatic uploads in the Intervals.icu dialog to avoid duplicates.
 
@@ -38,6 +39,17 @@ Without a trainer, click **Simulate** instead.
 
 Set your FTP at the top right, choose a workout or a route, and click **Start ride**. The dial shows your current power and which of the seven training zones it is in, from recovery to neuromuscular. The zones follow from your FTP.
 
+### Raise your FTP
+
+Open **Plan**, click **New plan** and choose when you start and how often you ride. Each week has two hard rides, and the others are easy. They are on Tuesday, Wednesday, Friday and Sunday, and a fifth one is on Thursday. If you enter a trip and the days you ride there, the plan lets you arrive rested, alternates long climbs with easier days, and goes on afterwards.
+
+You can have several plans. The tree on the left holds their weeks and rides, and a click on a plan shows its calendar.
+
+- Start rides from the **Plan** tab, and they are ticked off by themselves. Tick rides outdoors by hand.
+- On routes, the dial marks the power to hold. You can choose another route of the same kind.
+- If you miss a ride, leave it out instead of catching up.
+- In the **ramp test**, each minute gets harder. When you can't go on, press → to cool down. The app then suggests 75% of your best minute as your new FTP. This fits most riders within a few percent. If threshold workouts feel far too hard or too easy, change it by hand.
+
 ### Connect automatically
 
 The app can reconnect your devices each time you open it. Chrome needs a flag for this:
@@ -60,7 +72,7 @@ Brave turns Web Bluetooth off by default. Enable `brave://flags/#brave-web-bluet
 
 ## Your data
 
-Rides are saved in the `rides` folder and your Intervals.icu key in `~/.config/vibe-ride`. Git ignores the first, and the second is outside the project.
+Rides are saved in the `rides` folder, training plans in the `plans` folder and your Intervals.icu key in `~/.config/vibe-ride`. Git ignores the first two, and the third is outside the project.
 
 When you plan a route, the places you enter are sent to [Photon](https://photon.komoot.io) and to [BRouter](https://brouter.de) or [Valhalla](https://valhalla.github.io/valhalla/). If you import a track without elevation, its coordinates are sent to [Open-Meteo](https://open-meteo.com).
 
@@ -70,13 +82,14 @@ The map of a route is loaded from [OpenStreetMap](https://www.openstreetmap.org)
 
 The code is available under the [MIT licence](LICENSE).
 
-The exception is the included routes in [`public/routes`](public/routes). Their roads are map data [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/) and routed with [BRouter](https://brouter.de). Their heights were read from these open terrain models at points along the road and rounded. The Italian ones were also smoothed:
+The exception is the included routes in [`public/routes`](public/routes). Their roads are map data [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/) and routed with [BRouter](https://brouter.de). Their heights were read from these open terrain models at points along the road and rounded. The Italian ones and those added in 2027 were also smoothed, and tunnels and bridges bridged:
 
 | Routes | Heights | Licence |
 | --- | --- | --- |
-| Alpe d'Huez, Mont Ventoux, Tourmalet, Galibier | [RGE ALTI](https://www.data.gouv.fr/datasets/rge-alti-r), IGN France, read on 28 December 2026 | [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/) |
+| Alpe d'Huez, Mont Ventoux, Tourmalet, Galibier, Izoard, Lake Annecy, Nice to Menton | [RGE ALTI](https://www.data.gouv.fr/datasets/rge-alti-r), IGN France, read on 28 December 2026 and 1 January 2027 | [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/) |
 | Stelvio, Mortirolo, Monte Zoncolan, Sella Ronda | [TINITALY 1.1](https://doi.org/10.13127/tinitaly/1.1), Tarquini et al., INGV | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-| Angliru, Sa Calobra, Puig Major | MDT05, [CC BY 4.0 scne.es](https://www.scne.es) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-| Gotthard Pass | © [swisstopo](https://www.swisstopo.admin.ch) | [Free use with credit](https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices) |
+| Angliru and all routes on Mallorca and Tenerife | MDT05, [CC BY 4.0 scne.es](https://www.scne.es) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Gotthard Pass, Furka Pass, Lake Zurich | © [swisstopo](https://www.swisstopo.admin.ch) | [Free use with credit](https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices) |
+| Amsterdam, Wachau | [Copernicus DEM GLO-30](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM) © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved | Free use with credit |
 
 Vibe Ride is an independent project, not affiliated with Zwift, Intervals.icu or any other company named here.

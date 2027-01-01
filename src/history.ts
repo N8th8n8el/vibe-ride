@@ -6,6 +6,7 @@ export interface Summary {
   seconds: number; power: number; maxPower: number; work: number; // W, W, kJ
   cadence: number | null; heart: number | null; maxHeart: number | null;
   distance?: number; climbed?: number; // m
+  session?: string; test?: true; // the part of the training plan it was ridden for, and whether it was an FTP test
   intervals?: string | true; // set once uploaded to Intervals.icu; its ID there when known
 }
 export interface RideFile extends Summary { samples: Sample[] }
@@ -21,7 +22,7 @@ const mean = (v: number[]) => v.length ? Math.round(v.reduce((a, b) => a + b) / 
 const max = (v: number[]) => v.length ? v.reduce((a, b) => Math.max(a, b)) : null;
 
 /** Expects at least one sample, and one per second of riding. */
-export function rideFile(name: string, ftp: number, samples: Sample[]): RideFile {
+export function rideFile(name: string, ftp: number, samples: Sample[], extra: Pick<Summary, 'session' | 'test'> = {}): RideFile {
   const d = new Date(samples[0].t), pad = (n: number) => String(n).padStart(2, '0');
   const power = samples.map(s => s.power), heart = samples.flatMap(s => s.heart || []);
   const average = averages(samples), route = samples[0].distance !== undefined;
@@ -34,7 +35,7 @@ export function rideFile(name: string, ftp: number, samples: Sample[]): RideFile
       distance: Math.round(samples.at(-1)!.distance!),
       climbed: Math.round(samples.reduce((sum, s, i) => sum + (i ? Math.max(0, s.altitude! - samples[i - 1].altitude!) : 0), 0)),
     }),
-    samples,
+    ...extra, samples,
   };
 }
 

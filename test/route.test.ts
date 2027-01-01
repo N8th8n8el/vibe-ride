@@ -102,10 +102,12 @@ test('finds places on the track, also on the way back and past the ends', () => 
 test('included routes are complete, rideable and credited', () => {
   const folder = new URL('../public/routes/', import.meta.url);
   assert.deepEqual(readdirSync(folder).sort(), LIBRARY.map(x => `${x.id}.gpx`).sort());
-  for (const { id, via } of LIBRARY) {
+  for (const { id, via, name: listed, terrain } of LIBRARY) {
     const xml = readFileSync(new URL(`${id}.gpx`, folder), 'utf8'), { name, points } = r.parseGPX(xml), route = r.buildRoute(points);
     assert.ok(name && points.every(p => p.ele !== null), id);
-    assert.ok(r.ascent(route) > 600, id);
+    assert.equal(name, listed);
+    const hilly = r.ascent(route) / r.routeLength(route) * 1000; // metres up per kilometre
+    assert.equal(hilly < 8 ? 'easy' : hilly < 28 ? 'rolling' : 'climb', terrain, `${id}: ${hilly}`);
     assert.ok(route.path!.length > 50, `${id} has no map`);
     near(route.path!.at(-1)![0], r.routeLength(route), 21);
     for (let d = 0; d < r.routeLength(route); d += 50) assert.ok(Math.abs(r.slopeAt(route, d, 100)) < 0.24, `${id} at ${d} m`);

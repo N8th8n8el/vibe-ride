@@ -24,6 +24,7 @@
 <main id="library">
   <nav>
     <div id="tabs" role="group" aria-label="Show">
+      <button data-view="plan">Plan</button>
       <button data-view="workout">Workouts</button>
       <button data-view="route">Routes</button>
       <button data-view="history">History</button>
@@ -36,15 +37,30 @@
       <button id="import">Import</button>
       <input type="file" id="file" multiple hidden>
     </div>
+    <button id="newPlan" hidden>New plan</button>
     <button id="intervals" hidden></button>
   </nav>
+  <section id="calendar" hidden>
+    <div class="row"><h1 id="planName"></h1><button id="changePlan">Change plan</button></div>
+    <p id="planInfo" class="muted"></p>
+    <button id="nextRide" class="primary"></button>
+    <div id="weeks"></div>
+  </section>
   <section id="editor">
+    <button id="toCalendar" hidden>← Calendar</button>
     <div class="row">
       <input id="name" aria-label="Workout name" maxlength="80">
       <button id="delete">Delete</button>
       <button id="start" class="primary">Start ride</button>
     </div>
     <p class="kind"><b id="kind"></b> <span id="kindHelp"></span></p>
+    <div id="session" hidden>
+      <p id="why"></p>
+      <div class="row">
+        <label id="swapLabel">Route <select id="swap"></select></label>
+        <label title="Rides you start here are ticked off by themselves. Use this for rides outdoors."><input type="checkbox" id="done"> Done</label>
+      </div>
+    </div>
     <p id="summary"></p>
     <svg id="preview" class="graph" preserveAspectRatio="none" aria-hidden="true"></svg>
     <div id="previewMap" class="map" role="region" aria-label="Map of the route"></div>
@@ -67,6 +83,7 @@
   <section id="detail" hidden>
     <h1 id="rideTitle"></h1>
     <p class="kind"><b id="rideKind"></b> <span id="rideDate"></span></p>
+    <div id="result" class="row" hidden><p id="resultText"></p><button id="useFTP" class="primary"></button></div>
     <dl id="stats"></dl>
     <div id="charts"></div>
     <div class="row">
@@ -96,6 +113,7 @@
       <small id="powerMean"></small></div>
     <div id="speedBox"><b id="speed">–</b><span>Speed, km/h</span><small id="speedMean"></small></div>
     <div class="target"><b id="target">–</b><span id="bias">Target, W</span></div>
+    <div id="holdBox" hidden><b id="hold"></b><span>Hold, W</span><small id="holdHelp"></small></div>
     <div><b id="cadence">–</b><span>Cadence, rpm</span><small id="cadenceMean"></small></div>
     <div id="heartBox" hidden><b id="bpm">–</b><span>Heart rate, bpm</span><small id="heartMean"></small></div>
     <div><b id="remaining">–</b><span id="remainingLabel">Left in block</span></div>
@@ -137,6 +155,22 @@
     <p class="muted">Places or coordinates (45.05, 6.03). They are sent to Photon and BRouter or Valhalla to find a cycling route. Map data © OpenStreetMap contributors.</p>
     <p id="planError" role="alert"></p>
     <div class="row"><span class="spacer"></span><button type="button" id="planCancel">Cancel</button><button id="planGo" class="primary">Find route</button></div>
+  </form>
+</dialog>
+<dialog id="schedule" aria-labelledby="scheduleTitle">
+  <form id="scheduleForm">
+    <h2 id="scheduleTitle"></h2>
+    <p>About eight weeks to raise your FTP: two hard rides a week, and easy ones in between. It starts and ends with a ramp test.</p>
+    <label>Name <input id="planTitle" maxlength="60" required></label>
+    <label>Start <input type="date" id="planStart" required></label>
+    <label>Rides a week <select id="planRides"><option value="3">3</option><option value="4">4</option><option value="5">5</option></select></label>
+    <p class="muted">Going on a cycling trip? The plan then lets you arrive rested, and continues after it. If included climbs have the place in their name, such as Tenerife or Mallorca, you practise on them.</p>
+    <label>Trip to <input id="tripName" maxlength="40" placeholder="Optional"></label>
+    <label>First day <input type="date" id="tripFrom"></label>
+    <label>Last day <input type="date" id="tripTo"></label>
+    <fieldset id="tripDays" hidden><legend>Days you ride there</legend><div></div></fieldset>
+    <p id="scheduleError" class="bad" role="alert"></p>
+    <div class="row"><button type="button" id="planRemove">Delete plan</button><span class="spacer"></span><button type="button" id="scheduleCancel">Cancel</button><button class="primary">Save plan</button></div>
   </form>
 </dialog>
 <dialog id="strava" aria-labelledby="stravaTitle">
