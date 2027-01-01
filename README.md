@@ -50,6 +50,10 @@ You can have several plans. The tree on the left holds their weeks and rides, an
 - If you miss a ride, leave it out instead of catching up.
 - In the **ramp test**, each minute gets harder. When you can't go on, press → to cool down. The app then suggests 75% of your best minute as your new FTP. This fits most riders within a few percent. If threshold workouts feel far too hard or too easy, change it by hand.
 
+### Zwift Click is locked
+
+Zwift locks one controller of a Zwift Click v2 pair: it connects, but its buttons do nothing. To unlock it for a while, connect it in the Zwift app for about 30 seconds (no subscription needed), quit Zwift and connect it here again. The ↑ ↓ keys always work.
+
 ### Connect automatically
 
 The app can reconnect your devices each time you open it. Chrome needs a flag for this:

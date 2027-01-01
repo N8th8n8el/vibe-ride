@@ -20,7 +20,7 @@ button:disabled { opacity: .5; cursor: default; }
 .primary { background: light-dark(#0b62c4, #1f6fd0); border-color: transparent; color: #fff; }
 .device::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; background: var(--muted); }
 .device[data-status=on]::before { background: #2fa35b; }
-.device[data-status=waiting]::before, .device[data-status=connecting]::before, .device[data-status=lost]::before { background: #e09a1a; }
+.device[data-status=locked]::before, .device[data-status=waiting]::before, .device[data-status=connecting]::before, .device[data-status=lost]::before { background: #e09a1a; }
 #ftp { width: 72px; }
 #notice { margin: 0; padding: 9px 18px; background: light-dark(#fdeceb, #3a1f1d); color: var(--bad); }
 main { flex: 1; min-height: 0; }

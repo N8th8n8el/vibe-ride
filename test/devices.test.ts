@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PowerSensor, Trainer } from '../src/devices.ts';
+import { PowerSensor, Shifter, Trainer } from '../src/devices.ts';
 
 /** Just enough of a Bluetooth device: it answers trainer commands and drops its listeners when disconnected. */
 function fakeDevice(id: string) {
@@ -57,4 +57,38 @@ test('a trainer can be the power sensor too, on one connection', async () => {
   power.release();
   assert.ok(!kickr.gatt.connected, 'nobody needs it any more');
   assert.equal(trainer.status, 'asleep'); assert.equal(power.status, 'asleep');
+});
+
+test('a locked Zwift Click connects but says so, until a button works', async () => {
+  let reply = [0xff, 3];
+  const chars = new Map<string, any>();
+  const send = (n: number, bytes: number[]) => {
+    const c = chars.get(`0000000${n}-19ca-4651-86e5-fa29dcdd09d1`);
+    c.value = new DataView(Uint8Array.from(bytes).buffer);
+    c.dispatchEvent(new Event('characteristicvaluechanged'));
+  };
+  const getCharacteristic = async (uuid: string) => {
+    if (!chars.has(uuid)) chars.set(uuid, Object.assign(new EventTarget(), {
+      properties: { write: true }, startNotifications: async () => {}, writeValueWithResponse: async () => send(4, reply),
+    }));
+    return chars.get(uuid);
+  };
+  const click = Object.assign(new EventTarget(), { id: 'click', name: 'Zwift Click', gatt: {
+    connect: async () => ({ getPrimaryService: async () => ({ getCharacteristic }) }),
+    disconnect() { chars.clear(); },
+  } });
+  Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: { requestDevice: async () => click } });
+
+  const shifter = new Shifter(), shifts: number[] = [];
+  shifter.addEventListener('shift', e => shifts.push((e as CustomEvent<number>).detail));
+  await shifter.connect();
+  assert.equal(shifter.status, 'on'); assert.ok(shifter.locked);
+  send(2, [0x23, 8, 0xff, 0xff, 0xff, 0xff, 0x0f]);
+  assert.ok(shifter.locked, 'no button is pressed yet');
+  send(2, [0x23, 8, 0xff, 0xdf, 0xff, 0xff, 0x0f]);
+  assert.ok(!shifter.locked); assert.deepEqual(shifts, [1]);
+
+  reply = [...new TextEncoder().encode('RideOn')];
+  await shifter.connect();
+  assert.equal(shifter.status, 'on'); assert.ok(!shifter.locked);
 });
