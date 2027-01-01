@@ -11,7 +11,9 @@
   <strong>Vibe Ride</strong>
   <button id="trainer" class="device"></button>
   <button id="powerSensor" class="device"></button>
-  <button id="shifter" class="device"></button>
+  <button id="left" class="device"></button>
+  <button id="right" class="device"></button>
+  <button id="zwift" hidden></button>
   <button id="heart" class="device"></button>
   <button id="autoHelp" hidden>Set up auto-connect</button>
   <button id="simulate" title="Try the app without a trainer"></button>
@@ -196,6 +198,25 @@
     </div>
     <p id="accountError" class="bad" role="alert"></p>
     <div class="row"><button type="button" id="disconnect">Disconnect</button><span class="spacer"></span><button type="button" id="accountClose">Close</button><button id="accountGo" class="primary">Connect</button></div>
+  </form>
+</dialog>
+<dialog id="zwiftDialog">
+  <form id="zwiftForm">
+    <h2>Unlock the left Click (optional)</h2>
+    <p><b>You don't need this to ride.</b> The right Click works on its own, without a login: <b>+</b> shifts up and <b>B</b> shifts down.</p>
+    <p>To use the left one too, it has to be unlocked, because Zwift only lets it work for about a day at a time.</p>
+    <div id="zwiftNew">
+      <p>Log in with your Zwift account, and this app unlocks it each time it connects. You don't need a subscription.</p>
+      <label for="zwiftEmail">Email</label>
+      <input type="email" id="zwiftEmail" autocomplete="username">
+      <label for="zwiftPassword">Password</label>
+      <input type="password" id="zwiftPassword" autocomplete="current-password">
+      <p class="muted">Your password is sent to Zwift only and not saved. The login is kept on this computer. This is not an official interface, so Zwift may object to its use or change it.</p>
+      <p class="muted">Without logging in: connect the controller in the Zwift app for about 30 seconds, quit Zwift and connect it here again.</p>
+    </div>
+    <p id="zwiftInfo"></p>
+    <p id="zwiftError" class="bad" role="alert"></p>
+    <div class="row"><button type="button" id="zwiftLogout">Log out</button><button type="button" id="zwiftRetry">Reconnect left Click</button><span class="spacer"></span><button type="button" id="zwiftClose">Close</button><button id="zwiftGo" class="primary">Log in</button></div>
   </form>
 </dialog>
 <script type="module" src="/src/app.ts"></script>

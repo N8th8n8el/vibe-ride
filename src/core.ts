@@ -200,8 +200,8 @@ export function parseClick(d: DataView): { up: boolean; down: boolean } | null {
   if (type === 0x37) return { up: fields[1] === 0, down: fields[2] === 0 };
   if (fields[1] === undefined) return null;
   const pressed = (bit: number) => Math.floor(fields[1] / bit) % 2 === 0;
-  // B also shifts down, as the right controller works alone but has no minus button.
-  return { up: pressed(0x1000), down: pressed(0x100) || pressed(0x20) };
+  // Each controller also works alone: the right one has + and B, the left one − and the arrows up and down.
+  return { up: pressed(0x1000) || pressed(0x2), down: pressed(0x100) || pressed(0x20) || pressed(0x8) };
 }
 
 /** Fitness Machine "Indoor Bike Data". */

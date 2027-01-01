@@ -5,7 +5,7 @@ Indoor cycling in the browser. Vibe Ride connects to a smart trainer over Blueto
 - **Workouts** are plain text, such as `5x (3m 110%, 2m 55%)`. You can also import `.zwo` files.
 - **Training plan:** about eight weeks to raise your FTP, with workouts and routes. It starts and ends with a ramp test and can be arranged around a cycling trip.
 - **Routes** come from `.gpx` files or a list of places. The trainer follows the slope, with virtual gears, and a zoomable OpenStreetMap shows where you are. Thirty are included, from flat lake loops to Alpe d'Huez, the Stelvio and five ways up the Teide.
-- **Devices:** a smart trainer, a power sensor such as power pedals, a heart rate sensor, and a Zwift Click for shifting.
+- **Devices:** a smart trainer, a power sensor such as power pedals, a heart rate sensor, and one or both controllers of a Zwift Click for shifting.
 - **History** is saved on your computer. Export rides as `.fit` or `.tcx`, or upload them to [Intervals.icu](https://intervals.icu). If they also get there through Garmin Connect, turn off automatic uploads in the Intervals.icu dialog to avoid duplicates.
 
 ## Getting started
@@ -27,7 +27,7 @@ Open <http://127.0.0.1:5180>, and always use this address. The browser treats `l
 
 **2. Connect your devices**
 
-Wake up the trainer and close other apps that may be connected to it. Then click **Connect trainer** and choose it from the list. Do the same for a power sensor, Zwift Click and heart rate sensor if you have them.
+Wake up the trainer and close other apps that may be connected to it. Then click **Connect trainer** and choose it from the list. Do the same for a power sensor, Zwift Click and heart rate sensor if you have them. The two controllers of a Zwift Click v2 have a button each, and an original Click goes under **right Click**.
 
 A separate power sensor is optional. Without one, the app uses the trainer's built-in power meter.
 
@@ -50,9 +50,21 @@ You can have several plans. The tree on the left holds their weeks and rides, an
 - If you miss a ride, leave it out instead of catching up.
 - In the **ramp test**, each minute gets harder. When you can't go on, press → to cool down. The app then suggests 75% of your best minute as your new FTP. This fits most riders within a few percent. If threshold workouts feel far too hard or too easy, change it by hand.
 
-### Zwift Click is locked
+### Zwift Click
 
-Zwift locks one controller of a Zwift Click v2 pair: it connects, but its buttons do nothing. To unlock it for a while, connect it in the Zwift app for about 30 seconds (no subscription needed), quit Zwift and connect it here again. The ↑ ↓ keys always work.
+| Controller | Shift up | Shift down |
+| --- | --- | --- |
+| Right (+ and letters) | + | B |
+| Left (− and arrows) | ↑ | − or ↓ |
+
+Connect one of them or both. When you press a button, the controller's name lights up at the top, so you can see which one it is.
+
+**The left one is locked.** Zwift only lets it work for about a day at a time: it connects, but its buttons do nothing. There are two ways to unlock it, and neither needs a subscription:
+
+- Click **Log in to Zwift** and use your Zwift account. The app then unlocks it each time it connects. This needs internet and isn't an official interface, so Zwift may object to its use or change it.
+- Connect it in the Zwift app for about 30 seconds, quit Zwift and connect it here again.
+
+The right one is never locked. Firmware updates from Zwift may change all this.
 
 ### Connect automatically
 
@@ -76,7 +88,7 @@ Brave turns Web Bluetooth off by default. Enable `brave://flags/#brave-web-bluet
 
 ## Your data
 
-Rides are saved in the `rides` folder, training plans in the `plans` folder and your Intervals.icu key in `~/.config/vibe-ride`. Git ignores the first two, and the third is outside the project.
+Rides are saved in the `rides` folder, training plans in the `plans` folder, and your Intervals.icu key and Zwift login in `~/.config/vibe-ride`. Your Zwift password is sent to Zwift but not saved. Git ignores the first two, and the third is outside the project.
 
 When you plan a route, the places you enter are sent to [Photon](https://photon.komoot.io) and to [BRouter](https://brouter.de) or [Valhalla](https://valhalla.github.io/valhalla/). If you import a track without elevation, its coordinates are sent to [Open-Meteo](https://open-meteo.com).
 

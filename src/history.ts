@@ -90,19 +90,19 @@ export class History {
 // ---------- Intervals.icu ----------
 export interface Account { connected: boolean; name?: string; since?: string; auto?: boolean }
 
-async function ask<T>(path: string, init?: RequestInit): Promise<T> {
+export async function ask<T>(path: string, init?: RequestInit): Promise<T> {
   let r: Response;
-  try { r = await fetch(`/api/intervals${path}`, init); } catch { throw new Error('Is the server running?'); }
+  try { r = await fetch(`/api/${path}`, init); } catch { throw new Error('Is the server running?'); }
   const answer = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(answer.error ?? 'Something went wrong.');
   return answer;
 }
 export const intervals = {
-  status: () => ask<Account>(''),
-  connect: (key: string) => ask<Account>('', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }) }),
-  setAuto: (auto: boolean) => ask<Account>('', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ auto }) }),
-  disconnect: () => ask<Account>('', { method: 'DELETE' }),
-  upload: async (id: string) => (await ask<{ intervals: string | true }>(`/${id}`, { method: 'POST' })).intervals,
+  status: () => ask<Account>('intervals'),
+  connect: (key: string) => ask<Account>('intervals', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }) }),
+  setAuto: (auto: boolean) => ask<Account>('intervals', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ auto }) }),
+  disconnect: () => ask<Account>('intervals', { method: 'DELETE' }),
+  upload: async (id: string) => (await ask<{ intervals: string | true }>(`intervals/${id}`, { method: 'POST' })).intervals,
 };
 const SHORT = 120; // s; quick tests are not worth sending by themselves
 

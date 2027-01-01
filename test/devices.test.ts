@@ -59,36 +59,79 @@ test('a trainer can be the power sensor too, on one connection', async () => {
   assert.equal(trainer.status, 'asleep'); assert.equal(power.status, 'asleep');
 });
 
-test('a locked Zwift Click connects but says so, until a button works', async () => {
-  let reply = [0xff, 3];
-  const chars = new Map<string, any>();
+/** A Zwift Click v2 controller that answers the greeting with `reply` and keeps what else is written to it. */
+function fakeClick() {
+  const chars = new Map<string, any>(), written: number[][] = [], filters: any[] = [];
   const send = (n: number, bytes: number[]) => {
     const c = chars.get(`0000000${n}-19ca-4651-86e5-fa29dcdd09d1`);
     c.value = new DataView(Uint8Array.from(bytes).buffer);
     c.dispatchEvent(new Event('characteristicvaluechanged'));
   };
+  const click = { reply: [] as number[], written, filters, send };
   const getCharacteristic = async (uuid: string) => {
     if (!chars.has(uuid)) chars.set(uuid, Object.assign(new EventTarget(), {
-      properties: { write: true }, startNotifications: async () => {}, writeValueWithResponse: async () => send(4, reply),
+      properties: { write: true }, startNotifications: async () => {},
+      writeValueWithResponse: async (b: Uint8Array) => { if (b[0] === 0x52) send(4, click.reply); else written.push([...b]); },
     }));
     return chars.get(uuid);
   };
-  const click = Object.assign(new EventTarget(), { id: 'click', name: 'Zwift Click', gatt: {
+  const device = Object.assign(new EventTarget(), { id: 'click', name: 'Zwift Click', gatt: {
     connect: async () => ({ getPrimaryService: async () => ({ getCharacteristic }) }),
     disconnect() { chars.clear(); },
   } });
-  Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: { requestDevice: async () => click } });
+  Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: { requestDevice: async (o: any) => { filters.push(...o.filters); return device; } } });
+  return click;
+}
+const RIDE_ON = [...new TextEncoder().encode('RideOn')], settle = () => new Promise(r => setTimeout(r));
 
-  const shifter = new Shifter(), shifts: number[] = [];
+test('a locked Zwift Click connects but says so, until a button works', async () => {
+  const click = fakeClick(), shifter = new Shifter('left'), shifts: number[] = [];
+  click.reply = [0xff, 3];
   shifter.addEventListener('shift', e => shifts.push((e as CustomEvent<number>).detail));
   await shifter.connect();
   assert.equal(shifter.status, 'on'); assert.ok(shifter.locked);
-  send(2, [0x23, 8, 0xff, 0xff, 0xff, 0xff, 0x0f]);
+  assert.equal(shifter.name, 'Left Click');
+  click.send(2, [0x23, 8, 0xff, 0xff, 0xff, 0xff, 0x0f]);
   assert.ok(shifter.locked, 'no button is pressed yet');
-  send(2, [0x23, 8, 0xff, 0xdf, 0xff, 0xff, 0x0f]);
+  click.send(2, [0x23, 8, 0xff, 0xdf, 0xff, 0xff, 0x0f]);
   assert.ok(!shifter.locked); assert.deepEqual(shifts, [1]);
 
-  reply = [...new TextEncoder().encode('RideOn')];
+  click.reply = RIDE_ON;
   await shifter.connect();
   assert.equal(shifter.status, 'on'); assert.ok(!shifter.locked);
+  click.send(2, [0xff, 5, 0, 0xea, 5]);
+  assert.ok(shifter.locked, 'it stops reporting buttons');
+});
+
+test('the device list only offers the side that was asked for', async () => {
+  const click = fakeClick(), kinds = () => click.filters.splice(0).map(f => f.manufacturerData[0].dataPrefix[0]);
+  click.reply = RIDE_ON;
+  await new Shifter('left').connect(); assert.deepEqual(kinds(), [0x0b]);
+  await new Shifter('right').connect(); assert.deepEqual(kinds(), [0x0a, 0x09]);
+});
+
+test('unlocks a Zwift Click with the answer to its challenge', async () => {
+  const click = fakeClick(), shifter = new Shifter('left'), refused: string[] = [];
+  shifter.addEventListener('refused', e => refused.push((e as CustomEvent<string>).detail));
+  click.reply = [0xff, 3, 0, 7, 8, 9];
+  await shifter.connect(); await settle();
+  assert.ok(shifter.locked, 'nobody is logged in'); assert.deepEqual(click.written, []);
+
+  shifter.unlock = async () => { throw new Error('offline'); };
+  await shifter.connect(); await settle();
+  assert.ok(shifter.locked); assert.deepEqual(refused, ['offline']);
+
+  const asked: number[][] = [];
+  shifter.unlock = async c => { asked.push([...c]); return Uint8Array.of(42, 43); };
+  await shifter.connect(); await settle();
+  assert.deepEqual(asked, [[7, 8, 9]]); assert.deepEqual(click.written, [[0xff, 4, 0, 42, 43]]);
+  assert.ok(!shifter.locked);
+
+  let answer = (_: Uint8Array) => {};
+  shifter.unlock = () => new Promise(r => { answer = r; });
+  await shifter.connect();
+  const late = answer;
+  await shifter.connect();
+  late(Uint8Array.of(1)); await settle();
+  assert.equal(click.written.length, 1, 'an answer for an earlier connection is dropped'); assert.ok(shifter.locked);
 });
