@@ -5,5 +5,5 @@
     "strict": true, "noUnusedLocals": true, "noEmit": true, "skipLibCheck": true,
     "allowImportingTsExtensions": true, "erasableSyntaxOnly": true, "verbatimModuleSyntax": true
   },
-  "include": ["src", "test", "vite.config.ts", "rides-api.ts", "intervals.ts"]
+  "include": ["src", "test", "vite.config.ts", "rides-api.ts", "plans-api.ts", "intervals.ts"]
 }

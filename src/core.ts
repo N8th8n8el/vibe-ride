@@ -130,6 +130,8 @@ export class Engine {
   }
   advance(dt: number) { this.elapsed = Math.min(this.elapsed + Math.max(dt, 0), this.duration); }
   skip() { this.advance(this.position?.remaining ?? 0); }
+  /** Goes to the last block, such as the cool-down. */
+  skipToLast() { this.advance(this.duration - (this.steps.at(-1)?.duration ?? 0) - this.elapsed); }
   /** Restarts the current block, or goes to the previous one when just begun. */
   back() {
     const p = this.position;

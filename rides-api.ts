@@ -13,13 +13,13 @@ export function allowed(host = '', origin?: string): boolean {
   return LOCAL.has(host.replace(/:\d+$/, '')) && (origin === undefined || origin === `http://${host}`);
 }
 
-async function read(req: IncomingMessage) {
+export async function read(req: IncomingMessage) {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) { chunks.push(chunk); if ((size += chunk.length) > MAX_BYTES) throw new TooLarge(); }
   return Buffer.concat(chunks).toString();
 }
-async function write(path: string, text: string) {
+export async function write(path: string, text: string) {
   await writeFile(`${path}.tmp`, text); // a crash halfway must not damage an earlier version
   await rename(`${path}.tmp`, path);
 }
