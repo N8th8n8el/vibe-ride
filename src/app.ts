@@ -175,14 +175,16 @@ function rest() {
 }
 for (const s of sensors) s.needed = () => !!ride;
 
+const LOCKED = 'Zwift has locked this Zwift Click, so its buttons do nothing. Connect it in the Zwift app for about 30 seconds, quit Zwift and connect it here again. Until then, use ↑ ↓ to shift.';
 const known: Record<string, string> = load('devices', {}); // which device was last used for what
 if (known.pedals) { known.powerSensor ??= known.pedals; delete known.pedals; } // its earlier name
 for (const [id, label, sensor] of [['trainer', 'trainer', trainer], ['powerSensor', 'power sensor', powerSensor], ['shifter', 'Zwift Click', shifter], ['heart', 'heart rate sensor', heart]] as const) {
   const b = button(id);
   const render = () => {
-    b.dataset.status = sensor.status;
-    b.textContent = { off: `Connect ${label}`, waiting: `Waiting for ${sensor.name}…`, connecting: `Connecting ${sensor.name}…`, on: sensor.name, lost: `Reconnecting ${sensor.name}…`, asleep: `Reconnect ${sensor.name}` }[sensor.status];
-    b.title = sensor.status === 'asleep' ? 'Disconnected to save its battery. Click to reconnect all sensors.'
+    const locked = sensor.status === 'on' && sensor.locked;
+    b.dataset.status = locked ? 'locked' : sensor.status;
+    b.textContent = { off: `Connect ${label}`, waiting: `Waiting for ${sensor.name}…`, connecting: `Connecting ${sensor.name}…`, on: locked ? `${sensor.name} is locked` : sensor.name, lost: `Reconnecting ${sensor.name}…`, asleep: `Reconnect ${sensor.name}` }[sensor.status];
+    b.title = locked ? LOCKED : sensor.status === 'asleep' ? 'Disconnected to save its battery. Click to reconnect all sensors.'
       : id === 'powerSensor' && sensor.status === 'off' ? 'Optional, such as power pedals. Without one, the trainer\'s own power meter is used.' : '';
     b.disabled = simulate || sensor.status === 'connecting';
     if (sensor.error) notice(`Could not connect the ${label}: ${sensor.error}`);
@@ -213,7 +215,9 @@ shifter.addEventListener('shift', e => {
   if (!ride) return;
   controls[(e as CustomEvent<number>).detail > 0 ? 'harder' : 'easier']();
 });
-shifter.addEventListener('locked', () => notice('This Zwift Click controller is locked by Zwift. If yours is a pair, connect the other one.'));
+shifter.addEventListener('lock', () => {
+  if (shifter.locked) notice(LOCKED); else if ($('notice').textContent === LOCKED) notice('');
+});
 if (!simulate && !navigator.bluetooth) notice('brave' in navigator ? BRAVE_HELP : 'This browser has no Web Bluetooth. Open this page in Chrome or Edge.');
 
 // Browsers only return devices from an earlier visit when this setting is on.
@@ -654,7 +658,7 @@ $('start').onclick = () => {
   $('speedBox').hidden = !route;
   $('mapBox').hidden = !route?.path;
   if (route?.path) { mapIn('map').show(route.path); mapIn('map').showAll(); }
-  notice(''); setPaused(false); trainer.start(); keepAwake(); tick();
+  notice(shifter.status === 'on' && shifter.locked ? LOCKED : ''); setPaused(false); trainer.start(); keepAwake(); tick();
 };
 
 function setPaused(paused: boolean) {

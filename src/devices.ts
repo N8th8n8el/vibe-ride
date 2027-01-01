@@ -13,6 +13,7 @@ export class Sensor extends EventTarget {
   status: Status = 'off';
   name = '';
   error = '';
+  locked = false; // connected, but it refuses to work
   #values: Values = {}; #at = 0;
   get power() { return this.#read('power'); }
   get speed() { return this.#read('speed'); } // wheel speed, m/s
@@ -250,7 +251,10 @@ export class HeartSensor extends BluetoothSensor {
 
 const CLICK = '00000001-19ca-4651-86e5-fa29dcdd09d1', CLICK_NEW = 0xfc82;
 
-/** Zwift Click as a shifter: fires 'shift' with detail +1 or -1, and 'locked' if it refuses to talk. */
+/**
+ * Zwift Click as a shifter: fires 'shift' with detail +1 or -1. One controller of a v2 pair is `locked` until the
+ * Zwift app has connected to it, and again some time later. It connects as usual, but reports no buttons.
+ */
 export class Shifter extends BluetoothSensor {
   connect() {
     // The type definitions don't know exclusionFilters yet.
@@ -265,20 +269,28 @@ export class Shifter extends BluetoothSensor {
   async setup(server: BluetoothRemoteGATTServer) {
     const service = await server.getPrimaryService(CLICK_NEW).catch(() => server.getPrimaryService(CLICK));
     let held = { up: false, down: false };
+    this.#setLocked(false);
     await this.listen(service, '00000002-19ca-4651-86e5-fa29dcdd09d1', d => {
       const now = parseClick(d);
       if (!now) return;
+      if (now.up || now.down) this.#setLocked(false); // it works after all
       // The state repeats while a button is held; only a new press counts.
       if (now.up && !held.up) this.dispatchEvent(new CustomEvent('shift', { detail: 1 }));
       if (now.down && !held.down) this.dispatchEvent(new CustomEvent('shift', { detail: -1 }));
       held = now;
     });
     await this.listen(service, '00000004-19ca-4651-86e5-fa29dcdd09d1', d => {
-      if (d.byteLength && d.getUint8(0) === 0xff) this.dispatchEvent(new Event('locked'));
+      if (d.byteLength && d.getUint8(0) === 0xff) this.#setLocked(true); // instead of repeating the greeting
     });
     const c = await service.getCharacteristic('00000003-19ca-4651-86e5-fa29dcdd09d1');
     const hello = new TextEncoder().encode('RideOn');
     await (c.properties.write ? c.writeValueWithResponse(hello) : c.writeValueWithoutResponse(hello));
+  }
+  #setLocked(locked: boolean) {
+    if (this.locked === locked) return;
+    this.locked = locked;
+    this.dispatchEvent(new Event('change'));
+    this.dispatchEvent(new Event('lock'));
   }
 }
 
