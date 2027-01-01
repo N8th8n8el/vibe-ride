@@ -3,7 +3,7 @@ import { exportFIT } from './fit.ts';
 import { drawCharts, gaugeAngle, gridLines, linePath, powerWindow, slopeColor, smooth, timeAxis, zoneColor, zoneIndex, ZONES } from './chart.ts';
 import { routeMap } from './map.ts';
 import { drawPicture } from './picture.ts';
-import { averages, burned, History, intervals, isDue, rideFile, type Account, type Kind, type RideFile, type Summary } from './history.ts';
+import { ask, averages, burned, History, intervals, isDue, rideFile, type Account, type Kind, type RideFile, type Summary } from './history.ts';
 import { Trainer, PowerSensor, Shifter, HeartSensor, simulated } from './devices.ts';
 import { altitudeAt, ascent, buildRoute, COG, GEARS, parseGPX, routeLength, RouteRide, powerBySlope, rideTime, slopeAt, timeLeft, trainerSlope, WHEEL, type Point, type Route } from './route.ts';
 import { LIBRARY } from './library.ts';
@@ -161,9 +161,9 @@ const simulate = new URLSearchParams(location.search).has('simulate');
 const past = new History(simulate); // simulated rides are kept apart from real ones
 $('simulate').textContent = simulate ? 'Exit simulation' : 'Simulate';
 $('simulate').onclick = () => { location.search = simulate ? '' : 'simulate'; };
-const { trainer, powerSensor, shifter, heart } = simulate ? simulated() : { trainer: new Trainer(), powerSensor: new PowerSensor(), shifter: new Shifter(), heart: new HeartSensor() };
+const { trainer, powerSensor, left, right, heart } = simulate ? simulated() : { trainer: new Trainer(), powerSensor: new PowerSensor(), left: new Shifter('left'), right: new Shifter('right'), heart: new HeartSensor() };
 
-const sensors = [trainer, powerSensor, shifter, heart];
+const sensors = [trainer, powerSensor, left, right, heart];
 const wakeAll = () => { lastActive = performance.now(); for (const s of sensors) s.wake(); };
 /** Sensors stay awake while something is connected to them, so let go of them when nobody rides. */
 const IDLE = 5 * 60_000;
@@ -175,17 +175,21 @@ function rest() {
 }
 for (const s of sensors) s.needed = () => !!ride;
 
-const LOCKED = 'Zwift has locked this Zwift Click, so its buttons do nothing. Connect it in the Zwift app for about 30 seconds, quit Zwift and connect it here again. Until then, use ↑ ↓ to shift.';
+const LOCKED = 'Zwift has locked the left Click, so its buttons do nothing. Click “Left Click is locked” to unlock it. The right Click works without that: + shifts up and B shifts down. So do the ↑ ↓ keys.';
 const known: Record<string, string> = load('devices', {}); // which device was last used for what
 if (known.pedals) { known.powerSensor ??= known.pedals; delete known.pedals; } // its earlier name
-for (const [id, label, sensor] of [['trainer', 'trainer', trainer], ['powerSensor', 'power sensor', powerSensor], ['shifter', 'Zwift Click', shifter], ['heart', 'heart rate sensor', heart]] as const) {
+delete known.shifter; // from before the two controllers were told apart
+for (const [id, label, sensor] of [['trainer', 'trainer', trainer], ['powerSensor', 'power sensor', powerSensor], ['left', 'left Click', left], ['right', 'right Click', right], ['heart', 'heart rate sensor', heart]] as const) {
   const b = button(id);
   const render = () => {
     const locked = sensor.status === 'on' && sensor.locked;
     b.dataset.status = locked ? 'locked' : sensor.status;
     b.textContent = { off: `Connect ${label}`, waiting: `Waiting for ${sensor.name}…`, connecting: `Connecting ${sensor.name}…`, on: locked ? `${sensor.name} is locked` : sensor.name, lost: `Reconnecting ${sensor.name}…`, asleep: `Reconnect ${sensor.name}` }[sensor.status];
     b.title = locked ? LOCKED : sensor.status === 'asleep' ? 'Disconnected to save its battery. Click to reconnect all sensors.'
-      : id === 'powerSensor' && sensor.status === 'off' ? 'Optional, such as power pedals. Without one, the trainer\'s own power meter is used.' : '';
+      : id === 'powerSensor' && sensor.status === 'off' ? 'Optional, such as power pedals. Without one, the trainer\'s own power meter is used.'
+      : id === 'left' ? 'The Zwift Click controller with − and the arrows: − or ↓ shifts down and ↑ shifts up. Press one of its buttons to wake it.'
+      : id === 'right' ? 'The Zwift Click controller with + and the letters: + shifts up and B shifts down. Press one of its buttons to wake it. An original, single Click goes here too.' : '';
+    if (id === 'left') renderZwift();
     b.disabled = simulate || sensor.status === 'connecting';
     if (sensor.error) notice(`Could not connect the ${label}: ${sensor.error}`);
     if (sensor.status === 'on' && !simulate) {
@@ -201,6 +205,7 @@ for (const [id, label, sensor] of [['trainer', 'trainer', trainer], ['powerSenso
   b.onclick = async () => {
     notice('');
     if (sensor.status === 'asleep') return wakeAll();
+    if (sensor.status === 'on' && sensor.locked) return openZwift();
     lastActive = performance.now();
     try { await sensor.connect(); }
     catch (e) {
@@ -211,13 +216,63 @@ for (const [id, label, sensor] of [['trainer', 'trainer', trainer], ['powerSenso
   };
   queueMicrotask(render);
 }
-shifter.addEventListener('shift', e => {
+for (const [id, shifter] of Object.entries({ left, right })) shifter.addEventListener('shift', e => {
+  button(id).animate([{ boxShadow: '0 0 0 4px #2fa35b' }, { boxShadow: '0 0 0 4px #2fa35b00' }], 700); // shows which one it is
   if (!ride) return;
   controls[(e as CustomEvent<number>).detail > 0 ? 'harder' : 'easier']();
 });
-shifter.addEventListener('lock', () => {
-  if (shifter.locked) notice(LOCKED); else if ($('notice').textContent === LOCKED) notice('');
-});
+
+// ---------- Unlocking the left Zwift Click ----------
+interface ZwiftLogin { connected: boolean; until?: number | null }
+let zwift: ZwiftLogin = { connected: false };
+const zwiftReady = simulate ? Promise.resolve() : ask<ZwiftLogin>('zwift').then(z => { zwift = z; renderZwift(); }).catch(() => {});
+const hex = (b: Uint8Array) => Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+const isLocked = () => left.status === 'on' && left.locked;
+function renderZwift() {
+  $('zwift').hidden = simulate || left.status === 'off';
+  $('zwift').textContent = zwift.connected ? 'Zwift: logged in' : 'Log in to Zwift';
+  $('zwiftNew').hidden = $('zwiftGo').hidden = zwift.connected;
+  $('zwiftLogout').hidden = $('zwiftInfo').hidden = !zwift.connected;
+  $('zwiftRetry').hidden = !isLocked();
+  $('zwiftInfo').textContent = `You are logged in${zwift.until ? ` until ${new Date(zwift.until).toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short' })}` : ''}. The left Click is unlocked each time it connects.`;
+}
+function openZwift() { $('zwiftError').textContent = ''; input('zwiftPassword').value = ''; renderZwift(); $<HTMLDialogElement>('zwiftDialog').showModal(); }
+const closeZwift = () => { input('zwiftPassword').value = ''; $<HTMLDialogElement>('zwiftDialog').close(); };
+/** The controller only accepts a prompt answer, so it has to ask again. */
+function retryLeft() { if (left.status === 'on') { left.release(); left.wake(); } }
+if (left instanceof Shifter) {
+  left.unlock = async challenge => {
+    await zwiftReady;
+    if (!zwift.connected) return null;
+    try {
+      const { answer } = await ask<{ answer: string }>('zwift/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ challenge: hex(challenge) }) });
+      return Uint8Array.from(answer.match(/../g) ?? [], x => parseInt(x, 16));
+    } finally { ask<ZwiftLogin>('zwift').then(z => { zwift = z; renderZwift(); }).catch(() => {}); } // it may have been renewed, or have ended
+  };
+  left.addEventListener('lock', async () => {
+    await zwiftReady;
+    if (!left.locked) { if ($('notice').textContent === LOCKED) notice(''); }
+    else if (!zwift.connected) notice(LOCKED);
+  });
+  left.addEventListener('refused', e => notice(`The left Click is still locked: ${(e as CustomEvent<string>).detail}`));
+}
+$('zwift').onclick = openZwift;
+$('zwiftClose').onclick = closeZwift;
+$('zwiftRetry').onclick = () => { closeZwift(); notice(''); retryLeft(); };
+$('zwiftForm').onsubmit = async e => {
+  e.preventDefault();
+  button('zwiftGo').disabled = true; $('zwiftError').textContent = '';
+  try {
+    zwift = await ask<ZwiftLogin>('zwift', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: input('zwiftEmail').value.trim(), password: input('zwiftPassword').value }) });
+    closeZwift(); renderZwift();
+    if (isLocked()) { notice(''); retryLeft(); }
+  } catch (err) { $('zwiftError').textContent = (err as Error).message; }
+  button('zwiftGo').disabled = false;
+};
+$('zwiftLogout').onclick = async () => {
+  try { zwift = await ask<ZwiftLogin>('zwift', { method: 'DELETE' }); renderZwift(); }
+  catch (err) { $('zwiftError').textContent = (err as Error).message; }
+};
 if (!simulate && !navigator.bluetooth) notice('brave' in navigator ? BRAVE_HELP : 'This browser has no Web Bluetooth. Open this page in Chrome or Edge.');
 
 // Browsers only return devices from an earlier visit when this setting is on.
@@ -225,7 +280,7 @@ const canResume = !!navigator.bluetooth?.getDevices;
 $('autoHelp').hidden = simulate || !navigator.bluetooth || canResume;
 $('autoHelp').onclick = () => notice(`To connect automatically, open ${'brave' in navigator ? 'brave' : 'chrome'}://flags/#enable-web-bluetooth-new-permissions-backend, choose Enabled and restart the browser. Then connect each device here once more.`);
 if (!simulate && canResume) navigator.bluetooth.getDevices().then(devices => {
-  for (const [id, sensor] of Object.entries({ trainer, powerSensor, shifter, heart })) {
+  for (const [id, sensor] of Object.entries({ trainer, powerSensor, left, right, heart })) {
     const device = devices.find(d => d.id === known[id]);
     if (device) (sensor as Trainer).resume(device);
   }
@@ -658,7 +713,7 @@ $('start').onclick = () => {
   $('speedBox').hidden = !route;
   $('mapBox').hidden = !route?.path;
   if (route?.path) { mapIn('map').show(route.path); mapIn('map').showAll(); }
-  notice(shifter.status === 'on' && shifter.locked ? LOCKED : ''); setPaused(false); trainer.start(); keepAwake(); tick();
+  notice(isLocked() ? LOCKED : ''); setPaused(false); trainer.start(); keepAwake(); tick();
 };
 
 function setPaused(paused: boolean) {

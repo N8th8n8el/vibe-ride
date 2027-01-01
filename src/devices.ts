@@ -12,6 +12,7 @@ type Values = { power?: number; cadence?: number; speed?: number; heart?: number
 export class Sensor extends EventTarget {
   status: Status = 'off';
   name = '';
+  title = ''; // shown instead of the device's own name
   error = '';
   locked = false; // connected, but it refuses to work
   #values: Values = {}; #at = 0;
@@ -92,7 +93,7 @@ abstract class BluetoothSensor extends Sensor {
         if (this.needed()) this.#reconnect(device, 'lost'); else this.release();
       });
     }
-    this.name = device.name || 'Unnamed device';
+    this.name = this.title || device.name || 'Unnamed device';
     return ++this.#attempt;
   }
 
@@ -249,42 +250,70 @@ export class HeartSensor extends BluetoothSensor {
   }
 }
 
-const CLICK = '00000001-19ca-4651-86e5-fa29dcdd09d1', CLICK_NEW = 0xfc82;
+const CLICK = '00000001-19ca-4651-86e5-fa29dcdd09d1', CLICK_NEW = 0xfc82, ZWIFT = 0x094a;
+// What a controller advertises itself as: the two of a v2 pair, and the original Click, which is a single one with both buttons.
+const KINDS = { left: [0x0b], right: [0x0a, 0x09] };
+const HELLO = new TextEncoder().encode('RideOn');
+const bytes = (d: DataView) => new Uint8Array(d.buffer, d.byteOffset, d.byteLength);
 
 /**
- * Zwift Click as a shifter: fires 'shift' with detail +1 or -1. One controller of a v2 pair is `locked` until the
- * Zwift app has connected to it, and again some time later. It connects as usual, but reports no buttons.
+ * One Zwift Click controller as a shifter. Fires 'shift' with detail +1 or -1. The left one of a v2 pair is `locked`
+ * unless Zwift has signed an answer to its challenge within about a day. It connects as usual, but reports no buttons.
+ * Fires 'lock' when that changes, and 'refused' with the reason if `unlock` fails.
  */
 export class Shifter extends BluetoothSensor {
+  /** Gets Zwift's answer to a challenge, or null without a login. */
+  unlock: (challenge: Uint8Array) => Promise<Uint8Array | null> = async () => null;
+  #side: keyof typeof KINDS;
+  #challenges = 0; // only the newest one is answered
+  constructor(side: keyof typeof KINDS) { super(); this.#side = side; this.title = side === 'left' ? 'Left Click' : 'Right Click'; }
+
   connect() {
-    // The type definitions don't know exclusionFilters yet.
-    const options: RequestDeviceOptions & { exclusionFilters: BluetoothLEScanFilter[] } = {
-      filters: [{ services: [CLICK_NEW] }, { services: [CLICK] }, { namePrefix: 'Zwift' },
-        { manufacturerData: [{ companyIdentifier: 0x094a }] }],
-      exclusionFilters: [{ namePrefix: 'KICKR' }], // trainers advertise the Zwift service too
+    return this.pair({
+      filters: KINDS[this.#side].map(kind => ({ manufacturerData: [{ companyIdentifier: ZWIFT, dataPrefix: Uint8Array.of(kind) }] })),
       optionalServices: [CLICK_NEW, CLICK],
-    };
-    return this.pair(options);
+    });
   }
   async setup(server: BluetoothRemoteGATTServer) {
-    const service = await server.getPrimaryService(CLICK_NEW).catch(() => server.getPrimaryService(CLICK));
-    let held = { up: false, down: false };
+    let v2 = true;
+    const service = await server.getPrimaryService(CLICK_NEW).catch(() => { v2 = false; return server.getPrimaryService(CLICK); });
+    const c = await service.getCharacteristic('00000003-19ca-4651-86e5-fa29dcdd09d1');
+    const send = (b: Uint8Array<ArrayBuffer>) => c.properties.write ? c.writeValueWithResponse(b) : c.writeValueWithoutResponse(b);
+    let held = { up: false, down: false }, greeted = false;
+    this.#challenges++; // answers to an earlier connection come too late
     this.#setLocked(false);
+
+    // Firmwares differ in which of the two characteristics they use for this.
+    const status = (d: DataView) => {
+      const b = bytes(d);
+      if (b[0] === 0x52) { greeted = true; this.#setLocked(false); } // it repeats the greeting
+      else if (b[0] === 0xff && b[1] === 3) {
+        if (!greeted) this.#setLocked(true);
+        if (b.length > 3) this.#answer(b.slice(3), send);
+      } else if (b[0] === 0xff && b[1] === 5 && (b[3] === 0xea || b[3] === 0xfa) && b[4] === 5) this.#setLocked(true); // it stops reporting buttons
+    };
     await this.listen(service, '00000002-19ca-4651-86e5-fa29dcdd09d1', d => {
       const now = parseClick(d);
-      if (!now) return;
+      if (!now) return status(d);
       if (now.up || now.down) this.#setLocked(false); // it works after all
       // The state repeats while a button is held; only a new press counts.
       if (now.up && !held.up) this.dispatchEvent(new CustomEvent('shift', { detail: 1 }));
       if (now.down && !held.down) this.dispatchEvent(new CustomEvent('shift', { detail: -1 }));
       held = now;
     });
-    await this.listen(service, '00000004-19ca-4651-86e5-fa29dcdd09d1', d => {
-      if (d.byteLength && d.getUint8(0) === 0xff) this.#setLocked(true); // instead of repeating the greeting
-    });
-    const c = await service.getCharacteristic('00000003-19ca-4651-86e5-fa29dcdd09d1');
-    const hello = new TextEncoder().encode('RideOn');
-    await (c.properties.write ? c.writeValueWithResponse(hello) : c.writeValueWithoutResponse(hello));
+    await this.listen(service, '00000004-19ca-4651-86e5-fa29dcdd09d1', status);
+    await send(v2 ? Uint8Array.of(...HELLO, 2, 3) : HELLO);
+  }
+  async #answer(challenge: Uint8Array, send: (b: Uint8Array<ArrayBuffer>) => Promise<void>) {
+    const n = ++this.#challenges;
+    try {
+      const answer = await this.unlock(challenge);
+      if (!answer || n !== this.#challenges) return;
+      await send(Uint8Array.of(0xff, 4, 0, ...answer));
+      if (n === this.#challenges) this.#setLocked(false);
+    } catch (e) {
+      if (n === this.#challenges && this.locked) this.dispatchEvent(new CustomEvent('refused', { detail: (e as Error).message }));
+    }
   }
   #setLocked(locked: boolean) {
     if (this.locked === locked) return;
@@ -306,8 +335,8 @@ class SimulatedSensor extends Sensor { async connect() {} }
 /** Stand-ins for trying the app without hardware. The power sensor reads 4% above the trainer. */
 export function simulated() {
   const trainer = new SimulatedTrainer(), powerSensor = new SimulatedSensor();
-  const shifter = new SimulatedSensor();
-  shifter.name = 'Simulated Click'; shifter.status = 'on';
+  const left = new SimulatedSensor(), right = new SimulatedSensor();
+  left.name = 'Simulated left Click'; right.name = 'Simulated right Click'; left.status = right.status = 'on';
   const heart = new SimulatedSensor();
   heart.name = 'Simulated heart rate'; heart.status = 'on';
   let power = 0, speed = 5, bpm = 80;
@@ -330,5 +359,5 @@ export function simulated() {
     powerSensor.report({ power: Math.max(0, power * 1.04 + noise), cadence });
   }, 500);
   trainer.status = powerSensor.status = 'on';
-  return { trainer, powerSensor, shifter, heart };
+  return { trainer, powerSensor, left, right, heart };
 }

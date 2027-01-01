@@ -66,6 +66,7 @@ test('Zwift Click buttons', () => {
   assert.deepEqual(parseClick(view(0x23, 8, 0xff, 0xff, 0xff, 0xff, 0x0f)), { up: false, down: false });
   assert.deepEqual(parseClick(view(0x23, 8, 0xff, 0xdf, 0xff, 0xff, 0x0f)), { up: true, down: false });  // bit 12
   assert.deepEqual(parseClick(view(0x23, 8, 0xff, 0xfd, 0xff, 0xff, 0x0f)), { up: false, down: true });  // bit 8
+  assert.deepEqual(parseClick(view(0x23, 8, 0xfd, 0xff, 0xff, 0xff, 0x0f)), { up: true, down: false });  // ↑, as the left one has no +
   assert.deepEqual(parseClick(view(0x37, 8, 0, 16, 1)), { up: true, down: false });
   assert.equal(parseClick(view(0x19, 0x10, 0x64)), null);
   assert.equal(parseClick(view(0x23)), null);

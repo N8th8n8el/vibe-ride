@@ -85,7 +85,7 @@ figcaption { display: flex; justify-content: space-between; gap: 10px; font-size
 #routeOptions { display: flex; flex-direction: column; gap: 14px; } #routeOptions input { width: 80px; }
 dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); width: min(480px, 92vw); padding: 22px; }
 dialog::backdrop { background: #0007; }
-#accountForm, #accountNew { display: flex; flex-direction: column; gap: 12px; } #accountForm h2, #accountForm p { margin: 0; } #accountForm h2 { font-size: 19px; }
+#accountForm, #accountNew, #zwiftForm, #zwiftNew { display: flex; flex-direction: column; gap: 12px; } #accountForm h2, #accountForm p, #zwiftForm h2, #zwiftForm p { margin: 0; } #accountForm h2, #zwiftForm h2 { font-size: 19px; }
 .bad { color: var(--bad); } a { color: var(--workout); }
 #strava h2 { margin: 0 0 12px; font-size: 19px; } #strava p { margin: 12px 0; } #strava p:last-child { margin-bottom: 0; } #strava p:empty { display: none; }
 #picture { display: block; width: 100%; max-width: min(100%, 52vh); margin: auto; border-radius: 8px; }
